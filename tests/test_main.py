@@ -23,8 +23,7 @@ def test_itinerary_rejects_invalid_input(payload):
     assert response.status_code == 422
 
 
-@pytest.mark.asyncio
-async def test_itinerary_uses_fallback_when_ai_is_unavailable(monkeypatch):
+def test_itinerary_uses_fallback_when_ai_is_unavailable(monkeypatch):
     async def no_ai(*args):
         return None
 
