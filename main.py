@@ -7,12 +7,21 @@ import random
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
 from fastapi.responses import HTMLResponse, JSONResponse
 
 load_dotenv()
 
 app = FastAPI(title="AI Travel Companion", version="0.1.0")
+
+
+class ItineraryRequest(BaseModel):
+    """Validated input for itinerary generation."""
+
+    destination: str = Field(min_length=1, max_length=120)
+    days: int = Field(default=3, ge=1, le=30)
+    interests: str = Field(default="general", min_length=1, max_length=200)
 
 # ---------------------------------------------------------------------------
 # Activity bank for deterministic fallback itineraries
@@ -241,12 +250,17 @@ async def index():
 
 
 @app.post("/itinerary")
-async def itinerary(request: Request):
-    """Generate a day-by-day itinerary."""
-    body = await request.json()
-    destination: str = body.get("destination", "Unknown")
-    days: int = int(body.get("days", 3))
-    interests: str = body.get("interests", "general")
+async def itinerary(payload: ItineraryRequest):
+    """Generate a day-by-day itinerary from validated input."""
+    destination = payload.destination.strip()
+    days = payload.days
+    interests = payload.interests.strip()
+
+    if not destination or not interests:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Destination and interests must not be blank."},
+        )
 
     # Try LLM first; fall back to deterministic generator
     llm_result = await _llm_itinerary(destination, days, interests)
