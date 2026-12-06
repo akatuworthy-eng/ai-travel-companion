@@ -112,13 +112,13 @@
     document.head.appendChild(style);
   }
 
-  async function api(path, options = {}) {
-    if (!session?.access_token) throw new Error("Sign in to use cloud journeys.");
+  async function api(path, options = {}, requireSession = true) {
+    if (requireSession && !session?.access_token) throw new Error("Sign in to use cloud journeys.");
     const response = await fetch(path, {
       ...options,
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer " + session.access_token,
+        ...(session?.access_token ? { Authorization: "Bearer " + session.access_token } : {}),
         ...(options.headers || {})
       }
     });
@@ -265,7 +265,7 @@
           body: JSON.stringify({ waypoints: stops.slice(0, 10).map((place) => ({
             lat: place.lat, lon: place.lon, name: place.name
           })) })
-        });
+        }, false);
         if (routeLayer) map.removeLayer(routeLayer);
         routeLayer = L.geoJSON(data.geometry, {
           style: { color: "#a8efc8", weight: 5, opacity: 0.9 }
