@@ -241,6 +241,49 @@ async def delete_journey(
     return None
 
 
+def _format_maneuver_instruction(maneuver: dict[str, Any], street_name: str = "") -> str:
+    """Turn OSRM maneuver metadata into a concise human-readable instruction."""
+    kind = str(maneuver.get("type") or "continue").replace("_", " ").lower()
+    modifier = str(maneuver.get("modifier") or "").replace("_", " ").lower()
+    direction = {
+        "slight left": "slightly left",
+        "left": "left",
+        "sharp left": "sharply left",
+        "straight": "straight",
+        "sharp right": "sharply right",
+        "right": "right",
+        "slight right": "slightly right",
+        "uturn": "make a U-turn",
+    }.get(modifier, modifier)
+    if kind in {"turn", "end of road", "fork", "roundabout turn"}:
+        action = {
+            "turn": "Turn",
+            "end of road": "At the end of the road, turn",
+            "fork": "Keep",
+            "roundabout turn": "At the roundabout, take",
+        }[kind]
+        instruction = f"{action} {direction}".strip()
+    else:
+        instruction = {
+            "depart": "Start",
+            "arrive": "Arrive at your destination",
+            "continue": "Continue",
+            "new name": "Continue",
+            "merge": "Merge",
+            "on ramp": "Take the ramp",
+            "off ramp": "Take the exit",
+            "roundabout": "Enter the roundabout",
+            "rotary": "Enter the rotary",
+            "exit roundabout": "Exit the roundabout",
+            "notification": "Continue",
+        }.get(kind, "Continue")
+        if direction and kind in {"merge", "on ramp", "off ramp"}:
+            instruction += f" {direction}"
+    if street_name and kind != "arrive":
+        instruction += f" onto {street_name}"
+    return instruction
+
+
 @router.post("/route")
 async def plan_route(payload: RouteRequest) -> dict[str, Any]:
     """Return a drivable route and turn-by-turn steps from OSRM."""
@@ -280,7 +323,7 @@ async def plan_route(payload: RouteRequest) -> dict[str, Any]:
                 for step in leg.get("steps", []):
                     maneuver = step.get("maneuver") or {}
                     steps.append({
-                        "instruction": step.get("name") or maneuver.get("type", "Continue"),
+                        "instruction": _format_maneuver_instruction(maneuver, str(step.get("name") or "")),
                         "maneuver": maneuver.get("type", "continue"),
                         "modifier": maneuver.get("modifier", ""),
                         "distance_m": round(float(step.get("distance", 0))),
