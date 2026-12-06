@@ -13,12 +13,14 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from cloud import router as cloud_router
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 load_dotenv()
 logger = logging.getLogger("ai_travel_companion")
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.0.0"
 AI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 AI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
 OSM_USER_AGENT = "AITravelCompanion/2.0 (https://github.com/akatuworthy-eng/ai-travel-companion)"
@@ -27,9 +29,11 @@ OVERPASS_URL = os.getenv("OVERPASS_URL", "https://overpass-api.de/api/interprete
 
 app = FastAPI(
     title="AI Travel Companion",
-    description="Discover real places, explore destinations on a map, and plan journeys.",
+    description="Discover real places, save journeys to your account, and plan road routes.",
     version=APP_VERSION,
 )
+app.include_router(cloud_router)
+app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 
 
 class ItineraryRequest(BaseModel):
@@ -206,7 +210,7 @@ async def _nearby_places(lat: float, lon: float, radius: int, category: str) -> 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def index() -> str:
-    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(os.getenv('ROAM_TILE_URL', '')))
+    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(os.getenv('ROAM_TILE_URL', ''))).replace('</body>', '<script src="/static/cloud.js" defer></script></body>')
 
 
 @app.get("/health")

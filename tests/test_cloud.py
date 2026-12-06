@@ -1,0 +1,75 @@
+import pytest
+from fastapi.testclient import TestClient
+
+import cloud
+import main
+
+client = TestClient(main.app)
+
+
+def test_cloud_config_does_not_claim_enabled_without_credentials(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "")
+    response = client.get("/api/cloud/config")
+    assert response.status_code == 200
+    assert response.json() == {"enabled": False, "url": "", "publishable_key": ""}
+
+
+def test_cloud_config_exposes_only_publishable_configuration(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    response = client.get("/api/cloud/config")
+    assert response.status_code == 200
+    assert response.json() == {
+        "enabled": True,
+        "url": "https://example.supabase.co",
+        "publishable_key": "sb_publishable_test",
+    }
+    assert "service_role" not in response.text
+
+
+def test_cloud_journeys_require_authentication(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    response = client.get("/api/journeys")
+    assert response.status_code == 401
+
+
+def test_route_instruction_formats_turn_direction_and_street():
+    assert cloud._format_maneuver_instruction(
+        {"type": "turn", "modifier": "left"}, "King Street"
+    ) == "Turn left onto King Street"
+
+
+def test_route_instruction_formats_arrival():
+    assert cloud._format_maneuver_instruction(
+        {"type": "arrive"}, ""
+    ) == "Arrive at your destination"
+
+
+def test_route_requires_at_least_two_waypoints():
+    response = client.post(
+        "/api/route",
+        json={"waypoints": [{"lat": 9.0, "lon": 7.0, "name": "A"}]},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "waypoints",
+    [
+        [{"lat": 91, "lon": 7}, {"lat": 9, "lon": 8}],
+        [{"lat": 9, "lon": 181}, {"lat": 9, "lon": 8}],
+        [{"lat": 9, "lon": 7}] * 11,
+    ],
+)
+def test_route_rejects_invalid_waypoints(waypoints):
+    response = client.post("/api/route", json={"waypoints": waypoints})
+    assert response.status_code == 422
+
+
+def test_cloud_static_asset_is_served():
+    response = client.get("/static/cloud.js")
+    assert response.status_code == 200
+    assert "signInWithPassword" in response.text
+    assert "Build a road route" in response.text
