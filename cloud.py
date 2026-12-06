@@ -11,9 +11,11 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+from dotenv import load_dotenv
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+load_dotenv()
 logger = logging.getLogger("ai_travel_companion.cloud")
 router = APIRouter(prefix="/api", tags=["cloud journeys and routing"])
 
