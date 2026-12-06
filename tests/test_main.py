@@ -38,7 +38,6 @@ def test_itinerary_uses_fallback_when_ai_is_unavailable(monkeypatch):
         "/itinerary",
         json={"destination": "Kyoto", "days": 2, "interests": "food"},
     )
-
     assert response.status_code == 200
     body = response.json()
     assert body["source"] == "fallback"
@@ -48,9 +47,7 @@ def test_itinerary_uses_fallback_when_ai_is_unavailable(monkeypatch):
 
 
 def test_fallback_is_repeatable():
-    first = main._generate_itinerary("Kyoto", 3, "food, history")
-    second = main._generate_itinerary("Kyoto", 3, "food, history")
-    assert first == second
+    assert main._generate_itinerary("Kyoto", 3, "food, history") == main._generate_itinerary("Kyoto", 3, "food, history")
 
 
 def test_fallback_contains_all_requested_days():
@@ -71,3 +68,49 @@ def test_ai_response_is_used_when_available(monkeypatch):
     assert response.status_code == 200
     assert response.json()["source"] == "ai"
     assert response.json()["itinerary"] == "Day 1: Explore Kyoto."
+
+
+def test_destination_search_returns_geocoded_results(monkeypatch):
+    async def fake_search(query):
+        assert query == "Kyoto, Japan"
+        return [{"name": "Kyoto", "display_name": "Kyoto, Japan", "lat": "35.0116", "lon": "135.7681", "type": "city", "address": {"country": "Japan"}}]
+
+    monkeypatch.setattr(main, "_nominatim_search", fake_search)
+    response = client.get("/api/destinations", params={"q": "Kyoto, Japan"})
+    assert response.status_code == 200
+    result = response.json()["results"][0]
+    assert result["name"] == "Kyoto"
+    assert result["country"] == "Japan"
+    assert result["lat"] == pytest.approx(35.0116)
+
+
+def test_destination_search_rejects_short_query():
+    assert client.get("/api/destinations", params={"q": "K"}).status_code == 422
+
+
+def test_nearby_places_returns_real_place_fields(monkeypatch):
+    async def fake_places(lat, lon, radius, category):
+        assert lat == pytest.approx(35.0)
+        assert lon == pytest.approx(135.0)
+        assert radius == 3500
+        assert category == "food"
+        return [{"id": "osm-node-1", "name": "Example Cafe", "lat": 35.01, "lon": 135.01, "category": "cafe", "address": "", "website": None, "opening_hours": None, "phone": None, "source": "OpenStreetMap"}]
+
+    monkeypatch.setattr(main, "_nearby_places", fake_places)
+    response = client.get("/api/places", params={"lat": 35, "lon": 135, "category": "food"})
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+    assert response.json()["results"][0]["name"] == "Example Cafe"
+
+
+def test_nearby_places_validates_coordinates_and_category():
+    assert client.get("/api/places", params={"lat": 120, "lon": 0}).status_code == 422
+    assert client.get("/api/places", params={"lat": 0, "lon": 0, "category": "invalid"}).status_code == 422
+
+
+def test_homepage_includes_interactive_map_and_saved_journeys():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "leaflet" in response.text.lower()
+    assert "Your saved journeys" in response.text
+    assert "Nominatim usage policy" in response.text
