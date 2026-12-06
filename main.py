@@ -318,7 +318,7 @@ let toastTimer;function toast(message){toastEl.textContent=message;toastEl.class
 const map=L.map('map',{zoomControl:false,scrollWheelZoom:false}).setView([20,0],2);
 L.control.zoom({position:'bottomright'}).addTo(map);
 L.tileLayer(window.ROAM_TILE_URL||'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
-const markerLayer=L.layerGroup().addTo(map);
+const markerLayer=L.layerGroup().addTo(map);window.markerLayer=markerLayer;
 let activeDestination=null,places=[],selectedCategory='all',currentTrip=null;window.map=map;Object.defineProperty(window,'currentTrip',{configurable:true,get:()=>currentTrip,set:value=>{currentTrip=value}});Object.defineProperty(window,'activeDestination',{configurable:true,get:()=>activeDestination,set:value=>{activeDestination=value}});window.places=places;
 const iconFor=category=>({restaurant:'🍽',cafe:'☕',museum:'🏛',attraction:'✦',park:'🌿',gallery:'🎨',hotel:'⌂',viewpoint:'◉',marketplace:'◇'}[category]||'⌖');
 function safeText(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
