@@ -255,7 +255,9 @@ def _format_maneuver_instruction(maneuver: dict[str, Any], street_name: str = ""
         "slight right": "slightly right",
         "uturn": "make a U-turn",
     }.get(modifier, modifier)
-    if kind in {"turn", "end of road", "fork", "roundabout turn"}:
+    if kind == "turn" and modifier == "uturn":
+        instruction = "Make a U-turn"
+    elif kind in {"turn", "end of road", "fork", "roundabout turn"}:
         action = {
             "turn": "Turn",
             "end of road": "At the end of the road, turn",
