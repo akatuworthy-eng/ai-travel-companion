@@ -66,6 +66,36 @@ Returns service status and application version.
 
 Saved journeys currently use browser local storage. They remain available in the same browser profile on the same device, but are not synced across devices or user accounts. Clearing browser storage removes them. Cloud-synced journeys require a persistent database, authentication, account controls and a privacy/data-retention design; these are not represented as implemented in this version.
 
+
+## Cloud accounts and saved journeys
+
+Cloud saving is enabled only when the dedicated Supabase project is configured. Set these Render environment variables:
+
+- `SUPABASE_URL` — project API URL.
+- `SUPABASE_PUBLISHABLE_KEY` — browser-safe publishable key. The legacy `SUPABASE_ANON_KEY` is accepted as a compatibility fallback.
+
+Never set a Supabase secret/service-role key in the browser or expose it in this app. The browser receives only the publishable key. The FastAPI service validates the signed-in user through Supabase Auth and forwards that user's access token to PostgREST, so database Row Level Security remains the ownership boundary.
+
+Before enabling cloud journeys, apply [migrations/001_saved_journeys.sql](migrations/001_saved_journeys.sql) to the dedicated Supabase project. The migration creates `saved_journeys`, enables RLS, and grants authenticated users access only to rows where `user_id = auth.uid()`. User deletion cascades to that user's journeys. Users can delete individual saved journeys in the app; account deletion must be handled through the account support process and Supabase Auth administration.
+
+Supabase Auth supports email/password signup and sign-in. If email confirmation is enabled, users must confirm their email before signing in. Configure the project's allowed redirect/site URLs to match the deployed app.
+
+### Cloud API
+
+- `GET /api/cloud/config` — returns whether cloud features are configured and the browser-safe project URL/key.
+- `GET /api/auth/me` — validates the current bearer token.
+- `GET /api/journeys` — list the signed-in user's journeys.
+- `POST /api/journeys` — save a journey.
+- `PATCH /api/journeys/{id}` — update a journey.
+- `DELETE /api/journeys/{id}` — delete a journey.
+
+### Road routing
+
+- `POST /api/route` — accepts 2–10 ordered waypoints and returns a driving route, GeoJSON geometry, distance, estimated duration and route steps.
+- `OSRM_BASE_URL` — optional routing server base URL; defaults to the public OSRM demo endpoint for development/testing.
+
+The default OSRM demo service is best-effort public infrastructure, not a production SLA. It has usage restrictions and may be rate-limited or unavailable. For a commercial or high-traffic deployment, configure a routing provider or self-hosted OSRM instance with an appropriate service commitment. Route estimates do not account for live traffic and must not replace road signs or local travel guidance.
+
 ## Tests
 
 ```bash
