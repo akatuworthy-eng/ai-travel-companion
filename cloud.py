@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from datetime import datetime, timezone
 import json
 import logging
 import os
@@ -212,7 +213,7 @@ async def update_journey(
     rows = await _db_request(
         base_url, api_key, token, "PATCH",
         params={"id": f"eq.{safe_id}", "select": "id,title,journey,created_at,updated_at"},
-        payload={"title": payload.title.strip() or payload.journey.destination, "journey": payload.journey.model_dump(), "updated_at": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()},
+        payload={"title": payload.title.strip() or payload.journey.destination, "journey": payload.journey.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()},
         prefer="return=representation",
     )
     if not rows:
