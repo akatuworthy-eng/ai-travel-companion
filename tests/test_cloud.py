@@ -47,6 +47,63 @@ def test_route_instruction_formats_arrival():
     ) == "Arrive at your destination"
 
 
+def test_route_instruction_formats_uturn():
+    assert cloud._format_maneuver_instruction(
+        {"type": "turn", "modifier": "uturn"}, ""
+    ) == "Make a U-turn"
+
+
+def test_route_endpoint_returns_route_without_account_auth(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "code": "Ok",
+                "routes": [{
+                    "distance": 10000,
+                    "duration": 900,
+                    "geometry": {"type": "LineString", "coordinates": [[7.0, 9.0], [7.1, 9.1]]},
+                    "legs": [{
+                        "steps": [{
+                            "name": "King Street",
+                            "maneuver": {"type": "turn", "modifier": "left"},
+                            "distance": 250,
+                            "duration": 30,
+                        }]
+                    }],
+                }],
+            }
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(cloud.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(cloud, "_last_route_request", 0.0)
+    cloud._route_cache.clear()
+    response = client.post(
+        "/api/route",
+        json={"waypoints": [
+            {"lat": 9.0, "lon": 7.0, "name": "Start"},
+            {"lat": 9.1, "lon": 7.1, "name": "Finish"},
+        ]},
+    )
+    assert response.status_code == 200
+    assert response.json()["distance_km"] == 10.0
+    assert response.json()["steps"][0]["instruction"] == "Turn left onto King Street"
+
+
 def test_route_requires_at_least_two_waypoints():
     response = client.post(
         "/api/route",
