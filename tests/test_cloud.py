@@ -35,6 +35,18 @@ def test_cloud_journeys_require_authentication(monkeypatch):
     assert response.status_code == 401
 
 
+def test_route_instruction_formats_turn_direction_and_street():
+    assert cloud._format_maneuver_instruction(
+        {"type": "turn", "modifier": "left"}, "King Street"
+    ) == "Turn left onto King Street"
+
+
+def test_route_instruction_formats_arrival():
+    assert cloud._format_maneuver_instruction(
+        {"type": "arrive"}, ""
+    ) == "Arrive at your destination"
+
+
 def test_route_requires_at_least_two_waypoints():
     response = client.post(
         "/api/route",
