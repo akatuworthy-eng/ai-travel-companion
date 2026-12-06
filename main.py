@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import random
@@ -205,7 +206,7 @@ async def _nearby_places(lat: float, lon: float, radius: int, category: str) -> 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def index() -> str:
-    return FORM_HTML
+    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(os.getenv('ROAM_TILE_URL', '')))
 
 
 @app.get("/health")
@@ -300,6 +301,7 @@ main{min-width:0;padding:28px clamp(18px,3.2vw,48px) 48px;max-width:1700px;width
 </main></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
+window.ROAM_TILE_URL=__ROAM_TILE_URL__;
 const $=s=>document.querySelector(s),toastEl=$('#toast');
 let toastTimer;function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),2600)}
 const map=L.map('map',{zoomControl:false}).setView([9.0765,7.3986],5);
@@ -309,12 +311,13 @@ const markerLayer=L.layerGroup().addTo(map);
 let activeDestination=null,places=[],selectedCategory='all',currentTrip=null;
 const iconFor=category=>({restaurant:'🍽',cafe:'☕',museum:'🏛',attraction:'✦',park:'🌿',gallery:'🎨',hotel:'⌂',viewpoint:'◉',marketplace:'◇'}[category]||'⌖');
 function safeText(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function safeUrl(value){try{const url=new URL(value,window.location.origin);return ['https:','http:'].includes(url.protocol)?url.href:null}catch{return null}}
 function renderPlaces(){const list=$('#placeList');list.innerHTML='';$('#placeCount').textContent=places.length;
 if(!places.length){list.innerHTML='<div class="empty">No mapped places found for this filter. Try another category or a wider destination.</div>';return}
 places.forEach((place,index)=>{const item=document.createElement('div');item.className='place';item.innerHTML='<div class="place-pin">'+iconFor(place.category)+'</div><div class="place-info"><strong>'+safeText(place.name)+'</strong><small>'+safeText(place.category.replaceAll('_',' '))+(place.address?' · '+safeText(place.address):'')+'</small></div><span class="place-add">＋</span>';
 item.addEventListener('click',()=>focusPlace(index));list.appendChild(item)})}
 function focusPlace(index){const p=places[index];if(!p)return;map.flyTo([p.lat,p.lon],16,{duration:.8});const marker=markerLayer.getLayers()[index];if(marker)marker.openPopup();currentTrip=currentTrip||{destination:activeDestination?.name||'',days:3,interests:'exploration',itinerary:'',places:[]};if(!currentTrip.places.some(x=>x.id===p.id)){currentTrip.places.push(p);toast('Added '+p.name+' to your journey')}else toast('Already in your journey');$('#tripDestination').value=currentTrip.destination}
-function renderMarkers(){markerLayer.clearLayers();places.forEach(p=>{const marker=L.marker([p.lat,p.lon]).addTo(markerLayer);marker.bindPopup('<strong>'+safeText(p.name)+'</strong><br><span>'+safeText(p.category.replaceAll('_',' '))+'</span>'+(p.website?'<br><a href="'+safeText(p.website)+'" target="_blank" rel="noopener">Website ↗</a>':''));marker.on('click',()=>{const index=places.findIndex(x=>x.id===p.id);document.querySelectorAll('.place').forEach((el,i)=>el.style.borderColor=i===index?'#a8efc8':'')})})}
+function renderMarkers(){markerLayer.clearLayers();places.forEach(p=>{const marker=L.marker([p.lat,p.lon]).addTo(markerLayer);const websiteUrl=safeUrl(p.website);marker.bindPopup('<strong>'+safeText(p.name)+'</strong><br><span>'+safeText(p.category.replaceAll('_',' '))+'</span>'+(websiteUrl?'<br><a href="'+safeText(websiteUrl)+'" target="_blank" rel="noopener">Website ↗</a>':''));marker.on('click',()=>{const index=places.findIndex(x=>x.id===p.id);document.querySelectorAll('.place').forEach((el,i)=>el.style.borderColor=i===index?'#a8efc8':'')})})}
 async function loadPlaces(){if(!activeDestination)return;const params=new URLSearchParams({lat:activeDestination.lat,lon:activeDestination.lon,radius:'4500',category:selectedCategory});$('#placeList').innerHTML='<div class="empty">Finding places around you…</div>';try{const response=await fetch('/api/places?'+params);const data=await response.json();if(!response.ok)throw new Error(data.detail||'Place search failed');places=data.results;renderPlaces();renderMarkers()}catch(error){$('#placeList').innerHTML='<div class="empty">'+safeText(error.message)+'</div>';toast('Could not load live place data')}}
 $('#destinationForm').addEventListener('submit',async e=>{e.preventDefault();const query=$('#destinationInput').value.trim();if(query.length<2)return;const button=$('#searchButton');button.disabled=true;button.textContent='Finding…';try{const response=await fetch('/api/destinations?q='+encodeURIComponent(query));const data=await response.json();if(!response.ok)throw new Error(data.detail||'Destination search failed');if(!data.results.length)throw new Error('No matching destination found. Try adding the country name.');activeDestination=data.results[0];map.flyTo([activeDestination.lat,activeDestination.lon],13,{duration:1.2});$('#mapTitle').textContent=activeDestination.name;$('#mapSubtitle').textContent=activeDestination.label;$('#tripDestination').value=activeDestination.name;$('#tripOutput').hidden=true;$('#saveTrip').hidden=true;await loadPlaces();toast('Exploring '+activeDestination.name)}catch(error){toast(error.message)}finally{button.disabled=false;button.textContent='Explore destination ↗'}});
 $('#filters').addEventListener('click',e=>{const button=e.target.closest('[data-category]');if(!button)return;selectedCategory=button.dataset.category;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===button));loadPlaces()});
