@@ -6,7 +6,9 @@ A FastAPI travel-planning app with real-world destination discovery, an interact
 
 - Destination search through OpenStreetMap Nominatim.
 - Nearby place discovery from OpenStreetMap via Overpass, with filters for attractions, food, nature, culture and stays.
-- Interactive Leaflet map with place markers and popups.
+- Interactive Leaflet map with category markers, place focus and responsive map controls.
+- Photo-enriched place cards and detail drawer using Wikimedia Commons results where available, with visible source/license attribution and graceful fallbacks.
+- Reorderable trip stops with drag-and-drop and accessible move controls.
 - AI itinerary generation through OpenAI when `OPENAI_API_KEY` is configured.
 - Deterministic fallback itinerary when AI is unavailable.
 - Save, reopen and delete journeys in the current browser using local storage.
@@ -59,7 +61,8 @@ Returns service status and application version.
 
 - Destination lookup: [Nominatim](https://nominatim.openstreetmap.org/), subject to the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/). The public service permits at most one request per second across the whole application, requires an identifying User-Agent, and does not permit autocomplete. This app uses explicit searches, a server-side throttle and a short-lived in-process cache. The in-process guard is suitable only for the current single-instance deployment; multiple instances require shared rate limiting and caching or a commercial/self-hosted provider.
 - Nearby place data: [OpenStreetMap via Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API). Public Overpass servers are shared community infrastructure and may be slow or unavailable. Results depend on local map completeness.
-- Map tiles: [OpenStreetMap standard tiles](https://operations.osmfoundation.org/policies/tiles/). Attribution is displayed on the map. Tiles are loaded for normal interactive viewing only; the app does not prefetch or offer offline tile downloads. For significant production traffic, choose a hosted tile provider with an appropriate service plan.
+- Map tiles: the default dark basemap is CARTO with OpenStreetMap attribution; `ROAM_TILE_URL` can override it. Review the [CARTO basemap terms](https://carto.com/basemaps/) and the relevant [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) for any OSM-hosted tile configuration. Tiles are loaded for normal interactive viewing only; the app does not prefetch or offer offline tile downloads. For significant production traffic, choose a hosted tile provider with an appropriate service plan.
+- Place photography: the browser searches [Wikimedia Commons](https://commons.wikimedia.org/) for a matching image. Search coverage and relevance vary by place; images are optional, and the app displays creator/license/source details when an image is returned. Verify the individual file page and license before reusing images outside the app.
 - AI-generated suggestions are not live venue verification. Confirm opening hours, prices, availability, access and local conditions directly before travelling.
 
 ## Saved journey storage
