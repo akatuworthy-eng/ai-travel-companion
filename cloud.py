@@ -227,7 +227,7 @@ async def delete_journey(
         safe_id = str(UUID(journey_id))
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid journey identifier.")
-    base_url, api_key, token = await _authenticated_user(authorization)
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
     rows = await _db_request(
         base_url, api_key, token, "DELETE",
         params={"id": f"eq.{safe_id}", "select": "id"},
