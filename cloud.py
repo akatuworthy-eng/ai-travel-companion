@@ -64,7 +64,7 @@ def _require_supabase_config() -> tuple[str, str]:
     return SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY
 
 
-async def _authenticated_user(authorization: str | None) -> tuple[str, str, str]:
+async def _authenticated_user(authorization: str | None) -> tuple[str, str, str, str]:
     base_url, api_key = _require_supabase_config()
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Sign in to access cloud journeys.")
@@ -82,7 +82,7 @@ async def _authenticated_user(authorization: str | None) -> tuple[str, str, str]
         response.raise_for_status()
         user = response.json()
         user_id = str(UUID(user["id"]))
-        return base_url, api_key, token
+        return base_url, api_key, token, user_id
     except HTTPException:
         raise
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
@@ -170,7 +170,7 @@ async def auth_me(authorization: str | None = Header(default=None)) -> dict[str,
 
 @router.get("/journeys")
 async def list_journeys(authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
-    base_url, api_key, token = await _authenticated_user(authorization)
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
     rows = await _db_request(
         base_url, api_key, token, "GET",
         params={"select": "id,title,journey,created_at,updated_at", "order": "updated_at.desc"},
@@ -183,11 +183,11 @@ async def create_journey(
     payload: JourneyCreate,
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    base_url, api_key, token = await _authenticated_user(authorization)
+    base_url, api_key, token, user_id = await _authenticated_user(authorization)
     title = payload.title.strip() or payload.journey.destination
     rows = await _db_request(
         base_url, api_key, token, "POST",
-        payload={"title": title, "journey": payload.journey.model_dump()},
+        payload={"user_id": user_id, "title": title, "journey": payload.journey.model_dump()},
         params={"select": "id,title,journey,created_at,updated_at"},
         prefer="return=representation",
     )
@@ -206,11 +206,11 @@ async def update_journey(
         safe_id = str(UUID(journey_id))
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid journey identifier.")
-    base_url, api_key, token = await _authenticated_user(authorization)
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
     rows = await _db_request(
         base_url, api_key, token, "PATCH",
         params={"id": f"eq.{safe_id}", "select": "id,title,journey,created_at,updated_at"},
-        payload={"title": payload.title.strip() or payload.journey.destination, "journey": payload.journey.model_dump()},
+        payload={"title": payload.title.strip() or payload.journey.destination, "journey": payload.journey.model_dump(), "updated_at": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()},
         prefer="return=representation",
     )
     if not rows:
