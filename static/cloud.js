@@ -141,8 +141,21 @@
 
   async function refreshJourneys() {
     try {
+      const legacy = (() => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { return []; } })();
       const rows = await api("/api/journeys");
-      cacheCloudJourneys(rows);
+      if (rows.length === 0 && legacy.length > 0) {
+        for (const trip of legacy.slice(0, 30)) {
+          if (!trip?.destination) continue;
+          await api("/api/journeys", {
+            method: "POST",
+            body: JSON.stringify({ title: trip.destination, journey: trip })
+          });
+        }
+        cacheCloudJourneys(await api("/api/journeys"));
+        showMessage("Your existing browser-saved journeys were imported into your account.");
+      } else {
+        cacheCloudJourneys(rows);
+      }
     } catch (error) {
       showMessage(error.message || "Could not load your cloud journeys.");
     }
@@ -276,7 +289,6 @@
 
   async function init() {
     ensureAuthStyles();
-    replaceLocalSaveHandler();
     connectDeleteHandler();
     addRoutePlanner();
     try {
@@ -292,6 +304,7 @@
       script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/dist/umd/supabase.min.js";
       script.onload = async () => {
         supabase = window.supabase.createClient(config.url, config.publishable_key);
+        replaceLocalSaveHandler();
         const { data } = await supabase.auth.getSession();
         session = data.session;
         setAccountButton();
