@@ -1,6 +1,6 @@
 # Roam — AI Travel Companion
 
-A FastAPI travel-planning app with real-world destination discovery, an interactive OpenStreetMap view, AI-assisted itineraries, and browser-local saved journeys.
+A FastAPI travel-planning app with real-world destination discovery, a Google Maps destination view when configured, AI-assisted itineraries, and saved journeys.
 
 ## Current capabilities
 
@@ -33,9 +33,22 @@ Open http://127.0.0.1:8000.
 - `OPENAI_MODEL` — optional; defaults to `gpt-4o-mini`.
 - `OPENAI_TIMEOUT_SECONDS` — optional; defaults to 25 seconds.
 - `NOMINATIM_URL` and `OVERPASS_URL` — optional provider endpoints, allowing the geodata services to be switched without changing application code.
-- `ROAM_TILE_URL` — optional browser configuration override for the Leaflet tile layer (defaults to the standard OpenStreetMap tile endpoint).
+- `GOOGLE_MAPS_API_KEY` — optional browser-restricted Maps Embed API key. Enable Maps Embed API, restrict the key to your production HTTP referrers and required API, and review billing before enabling.
+- `ROAM_TILE_URL` — optional fallback Leaflet tile-layer override.
 
 Never commit API keys or secrets.
+
+## Google Maps setup
+
+Set `GOOGLE_MAPS_API_KEY` in Render. The key is sent to the browser for the Maps Embed API, so it must be restricted by HTTP referrer and API. Google Maps Platform may require billing; review current pricing and quotas before activation. Without a key, the existing Leaflet map remains available. Google Maps displays the selected destination; nearby-place discovery and routing still use their separately configured data providers.
+
+Official setup and security references: [Maps Embed API](https://developers.google.com/maps/documentation/embed/get-started), [API security best practices](https://developers.google.com/maps/api-security-best-practices), [pricing](https://developers.google.com/maps/billing-and-pricing).
+
+## Health and readiness
+
+- `GET /health` — process health.
+- `GET /ready` — provider configuration flags without returning secret values.
+- `GET /api/maps/config` — map provider and browser-restricted Maps key.
 
 ## API
 
@@ -105,6 +118,8 @@ The default OSRM demo service is best-effort public infrastructure, not a produc
 python -m pip install pytest
 python -m pytest -q
 ```
+
+Public Nominatim, Overpass and OSRM endpoints remain best-effort shared/demo infrastructure, not a production SLA. Configure suitable providers, shared caching/rate limiting, monitoring and backups before scaling. Cloud journeys remain disabled until a dedicated Supabase project is configured. AI generation uses the deterministic fallback until an OpenAI key is configured.
 
 ## License
 
