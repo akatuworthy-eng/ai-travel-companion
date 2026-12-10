@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 load_dotenv()
 logger = logging.getLogger("ai_travel_companion")
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 AI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 AI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
 OSM_USER_AGENT = "AITravelCompanion/2.0 (https://github.com/akatuworthy-eng/ai-travel-companion)"
@@ -210,12 +210,35 @@ async def _nearby_places(lat: float, lon: float, radius: int, category: str) -> 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def index() -> str:
-    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(os.getenv('ROAM_TILE_URL', ''))).replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script></body>')
+    html = FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(os.getenv('ROAM_TILE_URL', '')))
+    return html.replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/google-maps.js" defer></script></body>')
 
 
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "version": APP_VERSION}
+
+
+@app.get("/ready")
+async def readiness() -> dict:
+    """Report configuration readiness without exposing secret values."""
+    return {
+        "status": "ready",
+        "version": APP_VERSION,
+        "maps": {"provider": "google" if os.getenv("GOOGLE_MAPS_API_KEY") else "leaflet-fallback",
+                 "configured": bool(os.getenv("GOOGLE_MAPS_API_KEY"))},
+        "ai": {"configured": bool(os.getenv("OPENAI_API_KEY"))},
+        "cloud": {"configured": bool(os.getenv("SUPABASE_URL") and
+                                      (os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY")))},
+        "routing": {"provider": "osrm", "production_configured": bool(os.getenv("OSRM_BASE_URL"))},
+    }
+
+
+@app.get("/api/maps/config")
+async def maps_config() -> dict:
+    """Return only the browser-restricted Google Maps key, never server secrets."""
+    return {"provider": "google" if os.getenv("GOOGLE_MAPS_API_KEY") else "leaflet",
+            "api_key": os.getenv("GOOGLE_MAPS_API_KEY", "")}
 
 
 @app.get("/api/destinations")
