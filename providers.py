@@ -16,7 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 load_dotenv()
 logger = logging.getLogger("ai_travel_companion.providers")
-router = APIRouter(tags=["Geoapify and Groq"])
+router = APIRouter(tags=["Provider readiness"])
+geo_router = APIRouter(tags=["Geoapify"])
+ai_router = APIRouter(tags=["Groq"])
 
 GEOAPIFY_BASE = "https://api.geoapify.com"
 GROQ_BASE = "https://api.groq.com/openai/v1"
@@ -131,7 +133,7 @@ async def readiness() -> dict[str, Any]:
     }
 
 
-@router.get("/api/destinations")
+@geo_router.get("/api/destinations")
 async def search_destinations(q: str = Query(min_length=2, max_length=120)) -> dict[str, Any]:
     query = q.strip()
     if len(query) < 2:
@@ -154,7 +156,7 @@ async def search_destinations(q: str = Query(min_length=2, max_length=120)) -> d
     return {"results": results, "source": "Geoapify Geocoding API"}
 
 
-@router.get("/api/places")
+@geo_router.get("/api/places")
 async def search_places(
     lat: float = Query(ge=-90, le=90),
     lon: float = Query(ge=-180, le=180),
@@ -175,7 +177,7 @@ async def search_places(
     return {"results": results, "count": len(results), "source": "Geoapify Places API"}
 
 
-@router.post("/api/route")
+@geo_router.post("/api/route")
 async def plan_route(payload: RouteRequest) -> dict[str, Any]:
     points = payload.waypoints
     coordinates = "|".join(f"{point.lat:.6f},{point.lon:.6f}" for point in points)
@@ -218,7 +220,7 @@ async def plan_route(payload: RouteRequest) -> dict[str, Any]:
     }
 
 
-@router.post("/itinerary")
+@ai_router.post("/itinerary")
 async def itinerary(payload: ItineraryRequest) -> dict[str, Any]:
     api_key = (os.getenv("GROQ_API_KEY") or os.getenv("GROQ_API_JEY") or "").strip()
     if not api_key:
@@ -280,7 +282,7 @@ def _fallback_itinerary(destination: str, days: int, interests: str) -> str:
     return "\n".join(lines)
 
 
-@router.get("/api/tiles/{z}/{x}/{y}.png")
+@geo_router.get("/api/tiles/{z}/{x}/{y}.png")
 async def map_tile(z: int, x: int, y: int, scale: int = Query(default=1, ge=1, le=2)) -> Response:
     if z < 0 or z > 20 or x < 0 or y < 0 or x >= 2 ** z or y >= 2 ** z:
         raise HTTPException(status_code=404, detail="Map tile not found.")
