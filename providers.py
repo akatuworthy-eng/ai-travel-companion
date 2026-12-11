@@ -292,7 +292,7 @@ async def map_tile(z: int, x: int, y: int, scale: int = Query(default=1, ge=1, l
     if not key:
         raise HTTPException(status_code=503, detail="Map tiles are not configured.")
     suffix = "@2x" if scale == 2 else ""
-    url = f"https://maps.geoapify.com/v1/tile/dark-matter/{z}/{x}/{y}{suffix}.png"
+    url = f"https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}{suffix}.png"
     try:
         async with httpx.AsyncClient(timeout=PROVIDER_TIMEOUT) as client:
             upstream = await client.get(url, params={"apiKey": key})
