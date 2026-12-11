@@ -74,6 +74,8 @@ Proxies Geoapify Dark Matter raster tiles through the backend so the Geoapify ke
 - Map tiles: [Geoapify Map Tiles API](https://apidocs.geoapify.com/docs/maps/), using the Dark Matter raster style. The free plan requires Geoapify, OpenMapTiles and OpenStreetMap attribution; those credits are shown on the map. The backend proxy keeps the key out of browser URLs but adds tile traffic to the Render service. Geoapify documents a free allowance of 3,000 credits/day and 0.25 credits per map tile request; review current quotas and terms before scaling.
 - Road routing: [Geoapify Routing API](https://apidocs.geoapify.com/docs/routing/). Routes are estimates and do not verify live traffic or current road conditions.
 - Place photography: the browser searches [Wikimedia Commons](https://commons.wikimedia.org/) for a matching image. Search coverage and relevance vary by place; images are optional, and the app displays creator/license/source details when an image is returned. Verify the individual file page and license before reusing images outside the app.
+- Groq uses the OpenAI-compatible Chat Completions API at `https://api.groq.com/openai/v1`; the default model is `openai/gpt-oss-20b`, which is listed by Groq as a production model. Check the current [Groq model catalogue](https://console.groq.com/docs/models) before changing models.
+- If Geoapify or Groq is not configured, the original Nominatim/Overpass/OSRM or OpenAI/fallback paths remain registered. The readiness endpoint shows which providers are configured.
 - AI-generated suggestions are not live venue verification. Confirm opening hours, prices, availability, access and local conditions directly before travelling.
 
 ## Saved journey storage
@@ -105,10 +107,10 @@ Supabase Auth supports email/password signup and sign-in. If email confirmation 
 
 ### Road routing
 
-- `POST /api/route` — accepts 2–10 ordered waypoints and returns a driving route, GeoJSON geometry, distance, estimated duration and route steps.
-- `OSRM_BASE_URL` — optional routing server base URL; defaults to the public OSRM demo endpoint for development/testing.
+- `POST /api/route` — accepts 2–10 ordered waypoints and returns a Geoapify driving route, GeoJSON geometry, distance, estimated duration and route steps when `GEOAPIFY_API_KEY` is configured.
+- Without Geoapify configured, the existing OSRM route implementation remains available through `OSRM_BASE_URL` (defaulting to the public OSRM demo endpoint).
 
-The default OSRM demo service is best-effort public infrastructure, not a production SLA. It has usage restrictions and may be rate-limited or unavailable. For a commercial or high-traffic deployment, configure a routing provider or self-hosted OSRM instance with an appropriate service commitment. Route estimates do not account for live traffic and must not replace road signs or local travel guidance.
+The public OSRM demo is best-effort shared infrastructure, not a production SLA. Geoapify route estimates are not verified live traffic or road-condition data. Always follow road signs and confirm local travel conditions.
 
 ## Tests
 
