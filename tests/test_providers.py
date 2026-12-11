@@ -1,3 +1,7 @@
+import os
+os.environ.setdefault('GEOAPIFY_API_KEY', 'test-geoapify-key')
+os.environ.setdefault('GROQ_API_JEY', 'test-groq-key')
+
 from fastapi.testclient import TestClient
 
 import providers
