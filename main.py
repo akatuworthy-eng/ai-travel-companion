@@ -221,7 +221,7 @@ async def index() -> str:
     tile_url = os.getenv('ROAM_TILE_URL', '').strip()
     if not tile_url and os.getenv('GEOAPIFY_API_KEY', '').strip():
         tile_url = '/api/tiles/{z}/{x}/{y}.png'
-    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url)).replace('</head>', '<link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"></head>').replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script></body>')
+    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url)).replace('</head>', '<link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"></head>').replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/route-planner.js?v=1" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script></body>')
 
 
 @app.get("/health")

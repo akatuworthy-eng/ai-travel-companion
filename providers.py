@@ -54,6 +54,7 @@ class Waypoint(BaseModel):
 class RouteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     waypoints: list[Waypoint] = Field(min_length=2, max_length=10)
+    mode: Literal["drive", "walk", "bicycle"] = "drive"
 
 
 async def _cached(key: str, ttl: int, fetch):
@@ -186,7 +187,7 @@ async def plan_route(payload: RouteRequest) -> dict[str, Any]:
     async def fetch():
         return await _geoapify_get("/v1/routing", {
             "waypoints": coordinates,
-            "mode": "drive",
+            "mode": payload.mode,
             "details": "instruction_details",
             "lang": "en",
             "units": "metric",
@@ -218,7 +219,7 @@ async def plan_route(payload: RouteRequest) -> dict[str, Any]:
         "steps": steps[:100],
         "waypoints": [{"name": point.name, "lat": point.lat, "lon": point.lon} for point in points],
         "source": "Geoapify Routing API",
-        "profile": "drive",
+        "profile": payload.mode,
     }
 
 
