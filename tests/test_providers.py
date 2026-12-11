@@ -145,3 +145,40 @@ def test_geoapify_key_is_never_returned_by_readiness(monkeypatch):
     response = client.get("/ready")
     assert "private-geo-key" not in response.text
     assert "private-groq-key" not in response.text
+
+
+
+def test_route_accepts_walking_mode_and_forwards_it_to_geoapify(monkeypatch):
+    monkeypatch.setenv("GEOAPIFY_API_KEY", "test-key")
+    providers._cache.clear()
+
+    async def fake_get(path, params):
+        assert path == "/v1/routing"
+        assert params["mode"] == "walk"
+        return {"features": [{
+            "geometry": {"type": "LineString", "coordinates": [[7.4, 9.0], [7.5, 9.1]]},
+            "properties": {"distance": 2400, "time": 1800, "legs": []},
+        }]}
+
+    monkeypatch.setattr(providers, "_geoapify_get", fake_get)
+    response = client.post("/api/route", json={
+        "mode": "walk",
+        "waypoints": [
+            {"lat": 9.0, "lon": 7.4, "name": "Start"},
+            {"lat": 9.1, "lon": 7.5, "name": "Finish"},
+        ],
+    })
+    assert response.status_code == 200
+    assert response.json()["profile"] == "walk"
+    assert response.json()["distance_km"] == 2.4
+
+
+def test_route_rejects_unsupported_travel_mode():
+    response = client.post("/api/route", json={
+        "mode": "scooter",
+        "waypoints": [
+            {"lat": 9.0, "lon": 7.4},
+            {"lat": 9.1, "lon": 7.5},
+        ],
+    })
+    assert response.status_code == 422
