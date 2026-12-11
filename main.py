@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from providers import router as providers_router, geo_router, ai_router
 from cloud import router as cloud_router
+from features import router as features_router
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -39,6 +40,7 @@ if os.getenv('GEOAPIFY_API_KEY', '').strip():
 if (os.getenv('GROQ_API_KEY') or os.getenv('GROQ_API_JEY') or '').strip():
     app.include_router(ai_router)
 app.include_router(cloud_router)
+app.include_router(features_router)
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 
 
@@ -219,7 +221,7 @@ async def index() -> str:
     tile_url = os.getenv('ROAM_TILE_URL', '').strip()
     if not tile_url and os.getenv('GEOAPIFY_API_KEY', '').strip():
         tile_url = '/api/tiles/{z}/{x}/{y}.png'
-    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url)).replace('</head>', '<link rel="stylesheet" href="/static/roam.css?v=1"></head>').replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/roam.js?v=1" defer></script></body>')
+    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url)).replace('</head>', '<link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"></head>').replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script></body>')
 
 
 @app.get("/health")

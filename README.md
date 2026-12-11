@@ -12,7 +12,7 @@ A FastAPI travel companion with Geoapify-powered destination search, nearby plac
 - AI itinerary generation through Groq when `GROQ_API_KEY` (or the legacy Render variable name `GROQ_API_JEY`) is configured.
 - Deterministic fallback itinerary when AI is unavailable.
 - Save, reopen and delete journeys in the current browser using local storage.
-- Health and readiness endpoints that report provider configuration without returning secret values, plus automated provider tests.
+- Roam AI destination assistant through Groq, with a clear fallback when the provider is unavailable.\n- Three-day destination weather forecast through Open-Meteo, with a 15-minute server cache and a clear forecast disclaimer.\n- Local trip budget tracker with editable expense categories and currency formatting.\n- Browser-local travel preferences for pace, interests, group type and currency.\n- Read-only shareable trip snapshots and print-to-PDF itinerary export.\n- External flight and hotel research links; these do not confirm prices, availability or bookings.\n- Health and readiness endpoints that report provider configuration without returning secret values, plus automated provider tests.
 
 ## Quick start
 
@@ -120,3 +120,16 @@ python -m pytest -q
 ## License
 
 MIT
+
+
+## Additional trip studio features
+
+- `POST /api/assistant` uses Groq when configured and returns a clearly labelled fallback otherwise. AI answers are suggestions, not live venue verification.
+- `GET /api/weather?lat=<latitude>&lon=<longitude>` retrieves current conditions and a three-day forecast from Open-Meteo. Forecasts are estimates, not emergency alerts.
+- Budget totals, preferences and trip planning data remain in the current browser's local storage unless cloud journeys are configured. Shared links contain a read-only trip snapshot in the URL; anyone with the link can view its itinerary and selected places. Avoid putting sensitive information in shared trips.
+- Export uses the browser print dialog; choose “Save as PDF” where supported.
+- Flight and hotel buttons open external Google Travel searches. Roam does not book, reserve, process payments or guarantee live rates.
+
+## Remaining production integrations
+
+Cloud account sync requires a dedicated Supabase project, the existing saved-journeys migration, and `SUPABASE_URL` plus `SUPABASE_PUBLISHABLE_KEY` in Render. Do not reuse unrelated Supabase projects. Collaborative multi-user editing, live flight/hotel inventory, booking, payments, live traffic, and verified safety alerts require additional providers and product/security work; the current trip-share link is a static snapshot, not collaborative editing.
