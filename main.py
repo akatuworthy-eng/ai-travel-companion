@@ -328,7 +328,7 @@ const map=L.map('map',{zoomControl:false,scrollWheelZoom:false,preferCanvas:true
 L.control.zoom({position:'bottomright'}).addTo(map);
 const geoapifyAttribution='Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> | &copy; <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> | &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>';
 const cartoAttribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
-const geoapifyTileUrl=window.ROAM_TILE_URL||'/api/tiles/{z}/{x}/{y}.png';
+const geoapifyTileUrl=window.ROAM_TILE_URL||'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
 let tileLayer=L.tileLayer(geoapifyTileUrl,{maxZoom:20,keepBuffer:3,updateWhenIdle:true,attribution:geoapifyTileUrl.startsWith('/api/tiles/')?geoapifyAttribution:cartoAttribution}).addTo(map);
 let tileErrorCount=0,tileFallbackActive=false;
 tileLayer.on('tileerror',()=>{
