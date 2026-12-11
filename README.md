@@ -37,8 +37,6 @@ Open http://127.0.0.1:8000.
 
 Groq credentials are never sent to the browser. Geoapify credentials are kept server-side by proxying raster map tiles. Never commit API keys or secrets.
 
-Never commit API keys or secrets.
-
 ## API
 
 ### `GET /api/destinations?q=Kyoto%2C%20Japan`
