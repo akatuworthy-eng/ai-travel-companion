@@ -1,18 +1,18 @@
 # Roam — AI Travel Companion
 
-A FastAPI travel-planning app with real-world destination discovery, an interactive OpenStreetMap view, AI-assisted itineraries, and browser-local saved journeys.
+A FastAPI travel companion with Geoapify-powered destination search, nearby place discovery, map tiles and road routing; Groq-assisted itinerary generation; and browser-local saved journeys.
 
 ## Current capabilities
 
-- Destination search through OpenStreetMap Nominatim.
-- Nearby place discovery from OpenStreetMap via Overpass, with filters for attractions, food, nature, culture and stays.
-- Interactive Leaflet map with category markers, place focus and responsive map controls.
+- Destination search through Geoapify Geocoding API.
+- Nearby place discovery through Geoapify Places API, with filters for attractions, food, nature, culture and stays.
+- Interactive Leaflet map with Geoapify Dark Matter tiles, category markers, place focus and responsive map controls. Raster tiles are proxied by the backend so the provider key stays server-side.
 - Photo-enriched place cards and detail drawer using Wikimedia Commons results where available, with visible source/license attribution and graceful fallbacks.
 - Reorderable trip stops with drag-and-drop and accessible move controls.
-- AI itinerary generation through OpenAI when `OPENAI_API_KEY` is configured.
+- AI itinerary generation through Groq when `GROQ_API_KEY` (or the legacy Render variable name `GROQ_API_JEY`) is configured.
 - Deterministic fallback itinerary when AI is unavailable.
 - Save, reopen and delete journeys in the current browser using local storage.
-- API health endpoint and automated tests.
+- Health and readiness endpoints that report provider configuration without returning secret values, plus automated provider tests.
 
 ## Quick start
 
@@ -29,11 +29,13 @@ Open http://127.0.0.1:8000.
 
 ## Environment
 
-- `OPENAI_API_KEY` — optional; enables AI itinerary generation.
-- `OPENAI_MODEL` — optional; defaults to `gpt-4o-mini`.
-- `OPENAI_TIMEOUT_SECONDS` — optional; defaults to 25 seconds.
-- `NOMINATIM_URL` and `OVERPASS_URL` — optional provider endpoints, allowing the geodata services to be switched without changing application code.
-- `ROAM_TILE_URL` — optional browser configuration override for the Leaflet tile layer (defaults to the standard OpenStreetMap tile endpoint).
+- `GEOAPIFY_API_KEY` — server-side key for geocoding, nearby Places, routing and proxied map tiles.
+- `GROQ_API_KEY` — server-side Groq key for itinerary generation. The app also accepts `GROQ_API_JEY` as a compatibility alias for the existing Render setting.
+- `GROQ_MODEL` — optional; defaults to `openai/gpt-oss-20b`.
+- `GROQ_TIMEOUT_SECONDS` — optional; defaults to 25 seconds.
+- `ROAM_TILE_URL` — optional override for the Leaflet tile layer. When unset and Geoapify is configured, the app uses the backend tile proxy; without a Geoapify key, the existing CARTO fallback remains.
+
+Groq credentials are never sent to the browser. Geoapify credentials are kept server-side by proxying raster map tiles. Never commit API keys or secrets.
 
 Never commit API keys or secrets.
 
@@ -41,11 +43,11 @@ Never commit API keys or secrets.
 
 ### `GET /api/destinations?q=Kyoto%2C%20Japan`
 
-Searches destination names and returns candidate coordinates and labels. This is an explicit, user-submitted search; the app does not issue autocomplete requests.
+Searches destination names through Geoapify and returns candidate coordinates and labels. Searches are explicit; the app does not issue autocomplete requests.
 
 ### `GET /api/places?lat=35.01&lon=135.76&radius=3500&category=food`
 
-Returns mapped places near the chosen coordinate. Supported categories: `all`, `attractions`, `food`, `nature`, `culture`, `stay`. Radius is limited to 500–8,000 metres.
+Returns Geoapify places near the chosen coordinate. Supported categories: `all`, `attractions`, `food`, `nature`, `culture`, `stay`. Radius is limited to 500–8,000 metres.
 
 ### `POST /itinerary`
 
@@ -55,13 +57,22 @@ Returns mapped places near the chosen coordinate. Supported categories: `all`, `
 
 ### `GET /health`
 
-Returns service status and application version.
+Returns process health and application version.
+
+### `GET /ready`
+
+Reports whether Geoapify, Groq and Supabase are configured without returning secret values.
+
+### `GET /api/tiles/{z}/{x}/{y}.png`
+
+Proxies Geoapify Dark Matter raster tiles through the backend so the Geoapify key is not exposed to the browser.
 
 ## Data providers and important limitations
 
-- Destination lookup: [Nominatim](https://nominatim.openstreetmap.org/), subject to the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/). The public service permits at most one request per second across the whole application, requires an identifying User-Agent, and does not permit autocomplete. This app uses explicit searches, a server-side throttle and a short-lived in-process cache. The in-process guard is suitable only for the current single-instance deployment; multiple instances require shared rate limiting and caching or a commercial/self-hosted provider.
-- Nearby place data: [OpenStreetMap via Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API). Public Overpass servers are shared community infrastructure and may be slow or unavailable. Results depend on local map completeness.
-- Map tiles: the default dark basemap is CARTO with OpenStreetMap attribution; `ROAM_TILE_URL` can override it. Review the [CARTO basemap terms](https://carto.com/basemaps/) and the relevant [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) for any OSM-hosted tile configuration. Tiles are loaded for normal interactive viewing only; the app does not prefetch or offer offline tile downloads. For significant production traffic, choose a hosted tile provider with an appropriate service plan.
+- Destination lookup: [Geoapify Geocoding API](https://apidocs.geoapify.com/docs/geocoding/).
+- Nearby place data: [Geoapify Places API](https://apidocs.geoapify.com/docs/places/). Results depend on local map-data completeness and provider coverage.
+- Map tiles: [Geoapify Map Tiles API](https://apidocs.geoapify.com/docs/maps/), using the Dark Matter raster style. The free plan requires Geoapify, OpenMapTiles and OpenStreetMap attribution; those credits are shown on the map. The backend proxy keeps the key out of browser URLs but adds tile traffic to the Render service. Geoapify documents a free allowance of 3,000 credits/day and 0.25 credits per map tile request; review current quotas and terms before scaling.
+- Road routing: [Geoapify Routing API](https://apidocs.geoapify.com/docs/routing/). Routes are estimates and do not verify live traffic or current road conditions.
 - Place photography: the browser searches [Wikimedia Commons](https://commons.wikimedia.org/) for a matching image. Search coverage and relevance vary by place; images are optional, and the app displays creator/license/source details when an image is returned. Verify the individual file page and license before reusing images outside the app.
 - AI-generated suggestions are not live venue verification. Confirm opening hours, prices, availability, access and local conditions directly before travelling.
 
