@@ -14,13 +14,14 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from providers import router as providers_router
 from cloud import router as cloud_router
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 load_dotenv()
 logger = logging.getLogger("ai_travel_companion")
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.2.0"
 AI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 AI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
 OSM_USER_AGENT = "AITravelCompanion/2.0 (https://github.com/akatuworthy-eng/ai-travel-companion)"
@@ -32,6 +33,7 @@ app = FastAPI(
     description="Discover real places, save journeys to your account, and plan road routes.",
     version=APP_VERSION,
 )
+app.include_router(providers_router)
 app.include_router(cloud_router)
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 
@@ -210,7 +212,10 @@ async def _nearby_places(lat: float, lon: float, radius: int, category: str) -> 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def index() -> str:
-    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(os.getenv('ROAM_TILE_URL', ''))).replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script></body>')
+    tile_url = os.getenv('ROAM_TILE_URL', '').strip()
+    if not tile_url and os.getenv('GEOAPIFY_API_KEY', '').strip():
+        tile_url = '/api/tiles/{z}/{x}/{y}.png'
+    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url)).replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script></body>')
 
 
 @app.get("/health")
@@ -317,7 +322,7 @@ const $=s=>document.querySelector(s),toastEl=$('#toast');
 let toastTimer;function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),2600)}
 const map=L.map('map',{zoomControl:false,scrollWheelZoom:false}).setView([20,0],2);
 L.control.zoom({position:'bottomright'}).addTo(map);
-L.tileLayer(window.ROAM_TILE_URL||'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+L.tileLayer(window.ROAM_TILE_URL||'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> | &copy; <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> | &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> | &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'}).addTo(map);
 const markerLayer=L.layerGroup().addTo(map);window.markerLayer=markerLayer;
 let activeDestination=null,places=[],selectedCategory='all',currentTrip=null;window.map=map;Object.defineProperty(window,'currentTrip',{configurable:true,get:()=>currentTrip,set:value=>{currentTrip=value}});Object.defineProperty(window,'activeDestination',{configurable:true,get:()=>activeDestination,set:value=>{activeDestination=value}});window.places=places;
 const iconFor=category=>({restaurant:'🍽',cafe:'☕',museum:'🏛',attraction:'✦',park:'🌿',gallery:'🎨',hotel:'⌂',viewpoint:'◉',marketplace:'◇'}[category]||'⌖');
