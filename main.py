@@ -216,12 +216,44 @@ async def _nearby_places(lat: float, lon: float, radius: int, category: str) -> 
         raise HTTPException(status_code=503, detail="Live place data is temporarily unavailable. Please try again shortly.")
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def index() -> str:
+def _render_roam_page(page: str) -> str:
     tile_url = os.getenv('ROAM_TILE_URL', '').strip()
     if not tile_url and os.getenv('GEOAPIFY_API_KEY', '').strip():
         tile_url = '/api/tiles/{z}/{x}/{y}.png'
-    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url)).replace('</head>', '<link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"></head>').replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/route-planner.js?v=1" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script></body>')
+    html = FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url))
+    html = html.replace('<body><div class="app">', f'<body data-page="{page}"><div class="app">')
+    html = html.replace('</head>', '<link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"><link rel="stylesheet" href="/static/multipage.css?v=1"></head>')
+    return html.replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/route-planner.js?v=1" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script><script src="/static/multipage.js?v=1" defer></script></body>')
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def index() -> str:
+    return _render_roam_page("home")
+
+
+@app.get("/explore", response_class=HTMLResponse, include_in_schema=False)
+async def explore_page() -> str:
+    return _render_roam_page("explore")
+
+
+@app.get("/plan", response_class=HTMLResponse, include_in_schema=False)
+async def plan_page() -> str:
+    return _render_roam_page("plan")
+
+
+@app.get("/trips", response_class=HTMLResponse, include_in_schema=False)
+async def trips_page() -> str:
+    return _render_roam_page("trips")
+
+
+@app.get("/assistant", response_class=HTMLResponse, include_in_schema=False)
+async def assistant_page() -> str:
+    return _render_roam_page("assistant")
+
+
+@app.get("/profile", response_class=HTMLResponse, include_in_schema=False)
+async def profile_page() -> str:
+    return _render_roam_page("profile")
 
 
 @app.get("/health")
@@ -309,7 +341,7 @@ main{min-width:0;padding:26px clamp(18px,3.2vw,52px) 54px;max-width:1760px;width
 </style></head>
 <body><div class="app">
 <aside class="sidebar"><div class="brand"><div class="brand-mark">r</div><div><strong>roam.</strong><small>your travel space</small></div></div>
-<div><div class="nav-label">Workspace</div><nav class="nav"><button class="active" type="button" id="exploreNav"><span class="nav-icon">⌖</span>Explore</button><button type="button" id="savedNav"><span class="nav-icon">▣</span>Saved journeys</button><button type="button" id="plannerNav"><span class="nav-icon">✧</span>Trip planner</button></nav></div>
+<div><div class="nav-label">Workspace</div><nav class="nav" aria-label="Main navigation"><a href="/" data-page-link="home"><span class="nav-icon">⌂</span>Home</a><a href="/explore" data-page-link="explore"><span class="nav-icon">⌖</span>Explore</a><a href="/plan" data-page-link="plan"><span class="nav-icon">✧</span>Plan a trip</a><a href="/trips" data-page-link="trips"><span class="nav-icon">▣</span>My trips</a><a href="/assistant" data-page-link="assistant"><span class="nav-icon">✦</span>AI assistant</a><a href="/profile" data-page-link="profile"><span class="nav-icon">◎</span>Travel profile</a></nav></div>
 <div class="sidebar-bottom"><strong>Make room for wonder.</strong><p>Discover real places, shape your route and keep every journey in one place.</p></div></aside>
 <main><div class="topbar"><div class="crumb">Workspace <span style="color:#536660">/</span> Explore</div><div class="top-actions"><span class="pill">✦ Your next adventure</span><div class="avatar">R</div></div></div>
 <section class="hero"><div><div class="eyebrow">A better way to get away</div><h1>Find your <span>somewhere.</span></h1><p>Curated discoveries, thoughtful itineraries and every little detail of your journey — together in one place.</p></div><div class="hero-stat"><b id="placeCount">—</b>places discovered</div></section>
