@@ -8,11 +8,13 @@ import time
 from typing import Any, Literal
 
 import httpx
+from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field
 
+load_dotenv()
 logger = logging.getLogger("ai_travel_companion.providers")
 router = APIRouter(tags=["Geoapify and Groq"])
 
