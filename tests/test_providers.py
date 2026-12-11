@@ -1,14 +1,14 @@
-import os
-os.environ.setdefault('GEOAPIFY_API_KEY', 'test-geoapify-key')
-os.environ.setdefault('GROQ_API_JEY', 'test-groq-key')
-
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import providers
-import main
 
 
-client = TestClient(main.app)
+provider_app = FastAPI()
+provider_app.include_router(providers.router)
+provider_app.include_router(providers.geo_router)
+provider_app.include_router(providers.ai_router)
+client = TestClient(provider_app)
 
 
 def test_readiness_reports_configured_providers_without_secrets(monkeypatch):
