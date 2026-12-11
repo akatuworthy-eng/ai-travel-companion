@@ -113,4 +113,4 @@ def test_homepage_includes_interactive_map_and_saved_journeys():
     assert response.status_code == 200
     assert "leaflet" in response.text.lower()
     assert "Your saved journeys" in response.text
-    assert "Nominatim usage policy" in response.text
+    assert "Geoapify location data" in response.text

@@ -14,13 +14,14 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from providers import router as providers_router, geo_router, ai_router
 from cloud import router as cloud_router
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 load_dotenv()
 logger = logging.getLogger("ai_travel_companion")
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.2.0"
 AI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 AI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
 OSM_USER_AGENT = "AITravelCompanion/2.0 (https://github.com/akatuworthy-eng/ai-travel-companion)"
@@ -32,6 +33,11 @@ app = FastAPI(
     description="Discover real places, save journeys to your account, and plan road routes.",
     version=APP_VERSION,
 )
+app.include_router(providers_router)
+if os.getenv('GEOAPIFY_API_KEY', '').strip():
+    app.include_router(geo_router)
+if (os.getenv('GROQ_API_KEY') or os.getenv('GROQ_API_JEY') or '').strip():
+    app.include_router(ai_router)
 app.include_router(cloud_router)
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 
@@ -210,7 +216,10 @@ async def _nearby_places(lat: float, lon: float, radius: int, category: str) -> 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def index() -> str:
-    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(os.getenv('ROAM_TILE_URL', ''))).replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script></body>')
+    tile_url = os.getenv('ROAM_TILE_URL', '').strip()
+    if not tile_url and os.getenv('GEOAPIFY_API_KEY', '').strip():
+        tile_url = '/api/tiles/{z}/{x}/{y}.png'
+    return FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url)).replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script></body>')
 
 
 @app.get("/health")
@@ -308,7 +317,7 @@ main{min-width:0;padding:26px clamp(18px,3.2vw,52px) 54px;max-width:1760px;width
 <section class="panel" id="planner"><div class="panel-head"><strong>Shape your journey</strong><span style="font-size:10px;color:var(--muted)">AI trip studio</span></div>
 <form class="trip-form" id="tripForm"><div class="field"><label for="tripDestination">DESTINATION</label><input id="tripDestination" placeholder="Choose a destination" required maxlength="120"></div><div class="two"><div class="field"><label for="tripDays">DURATION</label><select id="tripDays"><option value="1">1 day</option><option value="2">2 days</option><option value="3" selected>3 days</option><option value="4">4 days</option><option value="5">5 days</option><option value="7">7 days</option><option value="10">10 days</option><option value="14">14 days</option></select></div><div class="field"><label for="tripInterests">YOUR VIBE</label><select id="tripInterests"><option value="food, culture">Food & culture</option><option value="nature, outdoors">Nature</option><option value="history, culture">History</option><option value="shopping, food">Shopping</option><option value="food, nature, history">A bit of everything</option></select></div></div><button class="primary" id="generateButton" type="submit">✧ Create my itinerary</button></form><div id="tripOutput" class="trip-output" hidden></div><button class="primary" id="saveTrip" type="button" style="width:100%;margin-top:10px" hidden>Save this journey ↗</button></section>
 <section class="panel" id="savedPanel"><div class="panel-head"><strong>Your saved journeys</strong><span style="font-size:10px;color:var(--muted)" id="savedCount">0 saved</span></div><div class="saved" id="savedList"><div class="empty">Your saved journeys will appear here.</div></div><p style="font-size:9px;color:var(--muted);line-height:1.5;margin:12px 0 0">Saved privately in this browser on this device. Clearing browser data will remove local saves.</p></section></div></div>
-<section class="results-section"><div class="section-title"><h2>Travel, with a little more meaning.</h2><span>Discover · Plan · Remember</span></div><p style="max-width:720px;color:var(--muted);font-size:12px;line-height:1.8;margin:0">Explore real-world places mapped from OpenStreetMap data, then turn your discoveries into a trip that feels like yours. Destination lookup uses public Nominatim only after you submit a search (no autocomplete), with a maximum of one request per second across the app. Read the <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener" style="color:var(--mint)">Nominatim usage policy</a>. Map tiles are requested only for the visible map area; offline tile downloads are not offered. Place details may be incomplete or out of date; confirm directly with venues before visiting.</p></section>
+<section class="results-section"><div class="section-title"><h2>Travel, with a little more meaning.</h2><span>Discover · Plan · Remember</span></div><p style="max-width:720px;color:var(--muted);font-size:12px;line-height:1.8;margin:0">Explore real-world places using Geoapify location data, then turn your discoveries into a trip that feels like yours. Destination searches are submitted explicitly; the app does not run autocomplete. Map tiles load as you explore; offline tile downloads are not offered. Place details may be incomplete or out of date; confirm directly with venues before visiting.</p></section>
 </main></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
@@ -317,7 +326,7 @@ const $=s=>document.querySelector(s),toastEl=$('#toast');
 let toastTimer;function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),2600)}
 const map=L.map('map',{zoomControl:false,scrollWheelZoom:false}).setView([20,0],2);
 L.control.zoom({position:'bottomright'}).addTo(map);
-L.tileLayer(window.ROAM_TILE_URL||'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+L.tileLayer(window.ROAM_TILE_URL||'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:(window.ROAM_TILE_URL&&window.ROAM_TILE_URL.startsWith('/api/tiles/'))?'Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> | &copy; <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> | &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>':'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
 const markerLayer=L.layerGroup().addTo(map);window.markerLayer=markerLayer;
 let activeDestination=null,places=[],selectedCategory='all',currentTrip=null;window.map=map;Object.defineProperty(window,'currentTrip',{configurable:true,get:()=>currentTrip,set:value=>{currentTrip=value}});Object.defineProperty(window,'activeDestination',{configurable:true,get:()=>activeDestination,set:value=>{activeDestination=value}});window.places=places;
 const iconFor=category=>({restaurant:'🍽',cafe:'☕',museum:'🏛',attraction:'✦',park:'🌿',gallery:'🎨',hotel:'⌂',viewpoint:'◉',marketplace:'◇'}[category]||'⌖');
