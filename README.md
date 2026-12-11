@@ -105,7 +105,7 @@ Supabase Auth supports email/password signup and sign-in. If email confirmation 
 
 ### Road routing
 
-- `POST /api/route` — accepts 2–10 ordered waypoints and returns a Geoapify driving route, GeoJSON geometry, distance, estimated duration and route steps when `GEOAPIFY_API_KEY` is configured.
+- `POST /api/route` — accepts 2–10 ordered waypoints and an optional `mode` (`drive`, `walk` or `bicycle`; defaults to `drive`). Returns Geoapify route geometry, distance, estimated duration and turn instructions when `GEOAPIFY_API_KEY` is configured. The Smart Route Planner can reorder 3–10 selected stops with a nearest-neighbour heuristic; this is an approximate ordering suggestion, not a guaranteed globally shortest route. Route estimates do not include live traffic or verified road conditions.
 - Without Geoapify configured, the existing OSRM route implementation remains available through `OSRM_BASE_URL` (defaulting to the public OSRM demo endpoint).
 
 The public OSRM demo is best-effort shared infrastructure, not a production SLA. Geoapify route estimates are not verified live traffic or road-condition data. Always follow road signs and confirm local travel conditions.
@@ -133,3 +133,8 @@ MIT
 ## Remaining production integrations
 
 Cloud account sync requires a dedicated Supabase project, the existing saved-journeys migration, and `SUPABASE_URL` plus `SUPABASE_PUBLISHABLE_KEY` in Render. Do not reuse unrelated Supabase projects. Collaborative multi-user editing, live flight/hotel inventory, booking, payments, live traffic, and verified safety alerts require additional providers and product/security work; the current trip-share link is a static snapshot, not collaborative editing.
+
+
+## Smart route planner
+
+The planner connects 2–10 places already added to the trip, draws the returned GeoJSON route on the Leaflet map, and displays estimated distance, duration and available turn instructions. Driving, walking and cycling modes are requested from Geoapify. The optional stop-order optimiser keeps the first stop fixed and uses a nearest-neighbour distance heuristic; it is a convenience estimate, not a global optimisation algorithm. Route data is stored with the current trip object in the browser. Routes are estimates only and do not represent live traffic, closures, road safety or accessibility conditions.
