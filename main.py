@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from providers import router as providers_router
+from providers import router as providers_router, geo_router, ai_router
 from cloud import router as cloud_router
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -34,6 +34,10 @@ app = FastAPI(
     version=APP_VERSION,
 )
 app.include_router(providers_router)
+if os.getenv('GEOAPIFY_API_KEY', '').strip():
+    app.include_router(geo_router)
+if (os.getenv('GROQ_API_KEY') or os.getenv('GROQ_API_JEY') or '').strip():
+    app.include_router(ai_router)
 app.include_router(cloud_router)
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 
