@@ -79,6 +79,26 @@
   document.querySelectorAll('.roam-page-view').forEach(view=>{view.hidden=view.dataset.view!==page});
   document.title=(labels[page]||'Home')+' — Roam';
 
+  // A destination search started on Home should land on the dedicated Explore page.
+  const destinationForm=document.querySelector('#destinationForm');
+  const destinationInput=document.querySelector('#destinationInput');
+  if(destinationForm&&destinationInput&&page==='home'){
+    destinationForm.addEventListener('submit',event=>{
+      const query=destinationInput.value.trim();
+      if(!query)return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      location.assign('/explore?destination='+encodeURIComponent(query));
+    },true);
+  }
+  if(destinationForm&&destinationInput&&page==='explore'){
+    const destination=new URLSearchParams(location.search).get('destination');
+    if(destination){
+      destinationInput.value=destination;
+      destinationForm.requestSubmit();
+    }
+  }
+
   // Keep an in-progress trip while navigating between the separate pages.
   const shared=new URLSearchParams(location.search).has('shared');
   if(!shared){
