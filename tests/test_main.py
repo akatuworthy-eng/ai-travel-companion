@@ -114,3 +114,27 @@ def test_homepage_includes_interactive_map_and_saved_journeys():
     assert "leaflet" in response.text.lower()
     assert "Your saved journeys" in response.text
     assert "Geoapify location data" in response.text
+
+
+
+@pytest.mark.parametrize(
+    "path,page",
+    [
+        ("/", "home"),
+        ("/explore", "explore"),
+        ("/plan", "plan"),
+        ("/trips", "trips"),
+        ("/assistant", "assistant"),
+        ("/profile", "profile"),
+    ],
+)
+def test_roam_pages_render_with_correct_page_identity(path, page):
+    response = client.get(path)
+    assert response.status_code == 200
+    assert f'<body data-page="{page}">' in response.text
+    assert 'href="/explore" data-page-link="explore"' in response.text
+    assert 'href="/plan" data-page-link="plan"' in response.text
+    assert 'href="/trips" data-page-link="trips"' in response.text
+    assert 'href="/assistant" data-page-link="assistant"' in response.text
+    assert 'href="/profile" data-page-link="profile"' in response.text
+    assert '/static/multipage.js?v=1' in response.text
