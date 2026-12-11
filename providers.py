@@ -102,7 +102,9 @@ def _normalise_place(feature: dict[str, Any]) -> dict[str, Any] | None:
     if not name:
         return None
     categories = props.get("categories") or []
-    contact = props.get("datasource", {}).get("raw", {}) or {}
+    datasource = props.get("datasource") or {}
+    contact = props.get("contact") or {}
+    raw = datasource.get("raw") or {}
     return {
         "id": str(props.get("place_id") or props.get("osm_id") or f"{coordinates[0]}:{coordinates[1]}"),
         "name": str(name),
@@ -110,9 +112,9 @@ def _normalise_place(feature: dict[str, Any]) -> dict[str, Any] | None:
         "lon": float(coordinates[0]),
         "category": str(categories[0] if categories else "place").split(".")[-1],
         "address": str(props.get("address_line2") or props.get("formatted") or ""),
-        "website": props.get("website") or contact.get("website"),
-        "opening_hours": props.get("opening_hours") or contact.get("opening_hours"),
-        "phone": props.get("contact", {}).get("phone") or contact.get("phone"),
+        "website": props.get("website") or raw.get("website"),
+        "opening_hours": props.get("opening_hours") or raw.get("opening_hours"),
+        "phone": contact.get("phone") or raw.get("phone"),
         "source": "Geoapify",
     }
 
