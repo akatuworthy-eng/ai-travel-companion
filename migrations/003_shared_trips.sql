@@ -271,7 +271,7 @@ drop policy if exists "Shared trip members can receive private trip events" on r
 create policy "Shared trip members can receive private trip events"
     on realtime.messages for select to authenticated
     using (
-        extension in ('broadcast', 'presence')
+        realtime.messages.extension in ('broadcast', 'presence')
         and case
             when (select realtime.topic()) ~ '^shared-trip:[0-9a-fA-F-]{36}
     );
@@ -280,7 +280,7 @@ drop policy if exists "Shared trip members can send private trip events" on real
 create policy "Shared trip members can send private trip events"
     on realtime.messages for insert to authenticated
     with check (
-        extension in ('broadcast', 'presence')
+        realtime.messages.extension in ('broadcast', 'presence')
         and (select private.is_shared_trip_member(
             nullif(split_part((select realtime.topic()), ':', 2), '')::uuid
         ))
@@ -298,7 +298,7 @@ drop policy if exists "Shared trip members can send private trip events" on real
 create policy "Shared trip members can send private trip events"
     on realtime.messages for insert to authenticated
     with check (
-        extension in ('broadcast', 'presence')
+        realtime.messages.extension in ('broadcast', 'presence')
         and (select private.is_shared_trip_member(
             nullif(split_part((select realtime.topic()), ':', 2), '')::uuid
         ))
