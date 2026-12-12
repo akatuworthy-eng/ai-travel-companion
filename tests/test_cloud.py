@@ -189,3 +189,21 @@ def test_cloud_script_offers_data_export_and_delete_controls():
     assert "/api/account-data/export" in response.text
     assert "/api/account-data" in response.text
     assert "does not delete your login" in response.text
+
+
+def test_cloud_data_deletion_uses_atomic_user_scoped_rpc(monkeypatch):
+    captured = {}
+
+    async def fake_auth(_authorization):
+        return "https://example.supabase.co", "publishable", "user-token", "11111111-1111-4111-8111-111111111111"
+
+    async def fake_db(base_url, api_key, token, method, **kwargs):
+        captured.update({"method": method, **kwargs})
+        return []
+
+    monkeypatch.setattr(cloud, "_authenticated_user", fake_auth)
+    monkeypatch.setattr(cloud, "_db_request", fake_db)
+    response = client.delete("/api/account-data", headers={"Authorization": "Bearer user-token"})
+    assert response.status_code == 204
+    assert captured["method"] == "POST"
+    assert captured["table"] == "rpc/delete_my_roam_data"
