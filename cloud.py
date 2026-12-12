@@ -231,6 +231,43 @@ async def save_travel_data(
     return rows[0]
 
 
+@router.get("/account-data/export")
+async def export_account_data(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    journeys = await _db_request(
+        base_url, api_key, token, "GET",
+        params={"select": "id,title,journey,created_at,updated_at", "order": "updated_at.desc"},
+    )
+    travel_rows = await _db_request(
+        base_url, api_key, token, "GET",
+        params={"select": "data,updated_at", "limit": "1"},
+        table="user_travel_data",
+    )
+    return {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "journeys": journeys if isinstance(journeys, list) else [],
+        "travel_data": travel_rows[0] if travel_rows else {"data": {}, "updated_at": None},
+    }
+
+
+@router.delete("/account-data", status_code=204)
+async def delete_account_data(authorization: str | None = Header(default=None)) -> None:
+    """Delete cloud journeys and synced personal travel data, but not the auth account."""
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    await _db_request(
+        base_url, api_key, token, "DELETE",
+        params={"select": "id"},
+        prefer="return=representation",
+    )
+    await _db_request(
+        base_url, api_key, token, "DELETE",
+        params={"select": "user_id"},
+        prefer="return=representation",
+        table="user_travel_data",
+    )
+    return None
+
+
 @router.get("/journeys")
 async def list_journeys(authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
     base_url, api_key, token, _user_id = await _authenticated_user(authorization)
