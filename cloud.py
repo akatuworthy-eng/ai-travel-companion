@@ -254,18 +254,12 @@ async def export_account_data(authorization: str | None = Header(default=None)) 
 
 @router.delete("/account-data", status_code=204)
 async def delete_account_data(authorization: str | None = Header(default=None)) -> None:
-    """Delete cloud journeys and synced personal travel data, but not the auth account."""
+    """Atomically delete cloud journeys and synced personal data, not the auth account."""
     base_url, api_key, token, _user_id = await _authenticated_user(authorization)
     await _db_request(
-        base_url, api_key, token, "DELETE",
-        params={"select": "id"},
-        prefer="return=representation",
-    )
-    await _db_request(
-        base_url, api_key, token, "DELETE",
-        params={"select": "user_id"},
-        prefer="return=representation",
-        table="user_travel_data",
+        base_url, api_key, token, "POST",
+        payload={},
+        table="rpc/delete_my_roam_data",
     )
     return None
 
