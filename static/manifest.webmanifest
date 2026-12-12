@@ -2,8 +2,17 @@
   "name": "Roam — Travel Companion",
   "short_name": "Roam",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f5f7ef",
   "theme_color": "#123f2d",
-  "description": "Discover destinations, plan thoughtful trips and keep journey details together."
+  "description": "Discover destinations, plan thoughtful trips and keep journey details together.",
+  "icons": [
+    {
+      "src": "/static/roam-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
