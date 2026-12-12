@@ -454,7 +454,7 @@
       <div class="roam-shared-card-head"><div><h3>${title}</h3><div class="roam-shared-meta">${destination}${days ? " · " + days + " days" : ""}</div></div><span class="roam-shared-role">${isOwner ? "OWNER" : "MEMBER"}</span></div>
       <div class="roam-shared-actions"><button type="button" data-refresh>Refresh trip</button>${isOwner ? '<button type="button" data-delete-trip>Delete shared trip</button>' : '<button type="button" data-leave>Leave trip</button>'}</div>
       <div class="roam-shared-presence" data-presence>Live collaboration status: connecting…</div>
-      <div class="roam-shared-editor"><label>SHARED ITINERARY DATA (JSON)</label><textarea data-journey spellcheck="false" aria-label="Shared itinerary JSON"></textarea><button type="button" data-save>Save shared changes</button></div>
+      <div class="roam-shared-editor" hidden><label>SHARED ITINERARY DATA (JSON)</label><textarea data-journey spellcheck="false" aria-label="Shared itinerary JSON"></textarea><button type="button" data-save>Save shared changes</button></div>
       ${isOwner ? '<div class="roam-shared-subtitle">INVITE SOMEONE</div><form class="roam-shared-invite" data-invite-form><input type="email" name="email" required maxlength="254" placeholder="Their email address" aria-label="Invite email"><select name="role" aria-label="Invitation role"><option value="viewer">Viewer</option><option value="editor">Editor</option></select><button type="submit">Create invite</button></form><div class="roam-shared-subtitle">MEMBERS</div><div class="roam-shared-members" data-members></div><div class="roam-shared-subtitle">INVITATIONS</div><div class="roam-shared-invitations" data-invitations></div>' : '<div class="roam-shared-subtitle">MEMBERS</div><div class="roam-shared-members" data-members></div>'}
     `;
     card.querySelector("[data-journey]").value = JSON.stringify(journey, null, 2);
@@ -502,13 +502,15 @@
           method: "POST",
           body: JSON.stringify({ email: form.email.value, role: form.role.value, expires_in_days: 7 })
         });
-        await navigator.clipboard.writeText(new URL(invite.invite_url, location.origin).href);
-        showMessage("Invitation link copied. Share it only with the invited email address.");
+        await copyInvitationLink(invite.invite_url);
         await loadSharedTripPeople(trip.id, card, isOwner);
       } catch (error) { showMessage(error.message || "Could not create invitation."); }
       finally { button.disabled = false; }
     });
-    await loadSharedTripPeople(trip.id, card, isOwner);
+    const members = await loadSharedTripPeople(trip.id, card, isOwner);
+    const currentMember = (members || []).find((member) => member.user_id === session.user.id);
+    const canEdit = isOwner || currentMember?.role === "editor";
+    card.querySelector(".roam-shared-editor").hidden = !canEdit;
     subscribeSharedTrip(trip, card);
   }
 
@@ -572,7 +574,22 @@
           inviteBox.append(row);
         });
       }
-    } catch (error) { showMessage(error.message || "Could not load trip members."); }
+      return members;
+    } catch (error) {
+      showMessage(error.message || "Could not load trip members.");
+      return [];
+    }
+  }
+
+  async function copyInvitationLink(url) {
+    const absoluteUrl = new URL(url, location.origin).href;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(absoluteUrl);
+      showMessage("Invitation link copied. Share it only with the invited email address.");
+    } catch {
+      window.prompt("Copy this invitation link and send it only to the invited email address:", absoluteUrl);
+    }
   }
 
   function subscribeSharedTrip(trip, card) {
