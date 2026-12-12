@@ -90,7 +90,7 @@
   }
   async function shareTrip(){
     const t=trip();if(!t.destination){toast('Create a trip before sharing it.');return;}
-    const snapshot={destination:t.destination,days:t.days,interests:t.interests,itinerary:t.itinerary,places:(t.places||[]).slice(0,40).map(p=>({id:p.id,name:p.name,lat:p.lat,lon:p.lon,category:p.category,address:p.address}))};
+    const snapshot={destination:t.destination,days:t.days,interests:t.interests,itinerary:t.itinerary,places:(t.places||[]).slice(0,40).map(p=>({id:p.id,name:p.name,lat:p.lat,lon:p.lon,category:p.category,address:p.address,day:p.day,startTime:p.startTime,endTime:p.endTime}))};
     const encoded=btoa(unescape(encodeURIComponent(JSON.stringify(snapshot)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
     if(encoded.length>6000){toast('This trip is too large to share as a link. Export it instead.');return;}
     const url=new URL(location.href);url.searchParams.set('shared',encoded);
@@ -100,7 +100,7 @@
   function exportTrip(){
     const t=trip();if(!t.destination){toast('Create a trip before exporting.');return;}
     const w=window.open('','_blank');if(!w){toast('Allow pop-ups to export this trip.');return;}
-    const stops=(t.places||[]).map((p,i)=>'<li>'+safe(p.name)+' — '+safe(p.address||p.category||'Place')+'</li>').join('');
+    const stops=(t.places||[]).map((p)=>'<li>'+safe(p.name)+' — '+safe(p.address||p.category||'Place')+(p.day?' · Day '+safe(p.day):'')+(p.startTime&&p.endTime?' · '+safe(p.startTime)+'–'+safe(p.endTime):'')+'</li>').join('');
     w.document.write('<!doctype html><html><head><title>'+safe(t.destination)+' — Roam itinerary</title><meta name="viewport" content="width=device-width"><style>body{font:16px/1.6 Arial,sans-serif;max-width:800px;margin:40px auto;padding:0 20px;color:#183b2b}h1{font-size:32px}pre{white-space:pre-wrap;font:14px/1.7 Arial}li{margin:8px 0}.note{color:#66776d;font-size:12px}@media print{button{display:none}}</style></head><body><h1>'+safe(t.destination)+'</h1><p>'+safe(t.days)+' days · '+safe(t.interests)+'</p><h2>Itinerary</h2><pre>'+safe(t.itinerary||'No generated itinerary yet.')+'</pre><h2>Selected places</h2><ul>'+stops+'</ul><p class="note">Generated with Roam. Verify opening hours, prices, availability and local conditions before travel.</p><button onclick="window.print()">Print / Save as PDF</button></body></html>');
     w.document.close();setTimeout(()=>w.print(),350);
   }
