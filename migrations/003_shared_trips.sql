@@ -1,6 +1,6 @@
 -- Roam shared-trip collaboration foundation.
 -- Run after 001_saved_journeys.sql and 002_user_travel_data.sql.
--- Private journeys remain private; collaboration uses separate, explicitly shared rows.
+-- Private saved_journeys remain private; collaboration uses separate shared rows.
 
 create schema if not exists private;
 revoke all on schema private from public, anon;
@@ -58,9 +58,8 @@ alter table public.shared_trips enable row level security;
 alter table public.shared_trip_members enable row level security;
 alter table public.shared_trip_invitations enable row level security;
 
--- These narrowly scoped helpers avoid recursive membership-table RLS checks.
--- They are in a non-exposed schema, pin search_path, and derive identity only
--- from the verified Supabase JWT; callers cannot supply another user ID.
+-- Narrow helpers in a non-exposed schema avoid recursive membership RLS.
+-- Identity always comes from the verified Supabase JWT, never a caller-supplied user ID.
 create or replace function private.is_shared_trip_member(p_trip_id uuid)
 returns boolean
 language sql
@@ -74,7 +73,7 @@ as $$
     ) or exists (
         select 1 from public.shared_trip_members m
         where m.trip_id = p_trip_id and m.user_id = (select auth.uid())
-    );
+    )
 $$;
 
 create or replace function private.is_shared_trip_owner(p_trip_id uuid)
@@ -87,7 +86,7 @@ as $$
     select exists (
         select 1 from public.shared_trips t
         where t.id = p_trip_id and t.owner_id = (select auth.uid())
-    );
+    )
 $$;
 
 create or replace function private.can_edit_shared_trip(p_trip_id uuid)
@@ -105,7 +104,7 @@ as $$
         where m.trip_id = p_trip_id
           and m.user_id = (select auth.uid())
           and m.role = 'editor'
-    );
+    )
 $$;
 
 revoke all on function private.is_shared_trip_member(uuid) from public, anon;
@@ -197,12 +196,8 @@ revoke update on public.shared_trip_invitations from authenticated;
 grant update (revoked_at) on public.shared_trip_invitations to authenticated;
 revoke all on public.shared_trips, public.shared_trip_members, public.shared_trip_invitations from anon;
 
--- Invitation acceptance is atomic. The raw invite token never enters the database:
--- the server hashes it and passes only the SHA-256 digest. The invite is bound to
--- the signed-in account's JWT email and can be accepted only once before expiry.
--- Invitation acceptance is atomic. The raw invite token never enters the database:
--- the server hashes it and passes only the SHA-256 digest. The invite is bound to
--- the signed-in account's JWT email and can be accepted only once before expiry.
+-- Accept an invite only for the signed-in account's JWT email. Store only a token
+-- digest; the raw token is generated and hashed by the future API endpoint.
 create or replace function private.accept_shared_trip_invite(p_token_hash text)
 returns uuid
 language sql
@@ -250,8 +245,7 @@ $$;
 revoke all on function private.accept_shared_trip_invite(text) from public, anon;
 grant execute on function private.accept_shared_trip_invite(text) to authenticated;
 
--- PostgREST exposes public RPCs only. This invoker wrapper delegates to the
--- guarded private function; no elevated privileges are granted to API callers.
+-- Public RPC wrapper is invoker-only; elevated logic remains in the private schema.
 create or replace function public.accept_shared_trip_invite(p_token_hash text)
 returns uuid
 language sql
@@ -264,31 +258,16 @@ $$;
 revoke all on function public.accept_shared_trip_invite(text) from public, anon;
 grant execute on function public.accept_shared_trip_invite(text) to authenticated;
 
--- Realtime authorization for private topics named shared-trip:<trip UUID>.
--- Turn off "Allow public access" in Supabase Realtime settings before enabling
--- client subscriptions. Do not create or modify objects in the realtime schema.
+-- Private Realtime topics use the form shared-trip:<UUID>.
 drop policy if exists "Shared trip members can receive private trip events" on realtime.messages;
 create policy "Shared trip members can receive private trip events"
     on realtime.messages for select to authenticated
     using (
         realtime.messages."extension" in ('broadcast', 'presence')
         and case
-            when (select realtime.topic()) ~ '^shared-trip:[0-9a-fA-F-]{36}
-    );
-
-drop policy if exists "Shared trip members can send private trip events" on realtime.messages;
-create policy "Shared trip members can send private trip events"
-    on realtime.messages for insert to authenticated
-    with check (
-        realtime.messages."extension" in ('broadcast', 'presence')
-        and (select private.is_shared_trip_member(
-            nullif(split_part((select realtime.topic()), ':', 2), '')::uuid
-        ))
-        and split_part((select realtime.topic()), ':', 1) = 'shared-trip'
-    );
-
+            when (select realtime.topic()) ~ '^shared-trip:[0-9a-fA-F-]{36}$'
             then (select private.is_shared_trip_member(
-                split_part((select realtime.topic()), ':', 2)::uuid
+                substring((select realtime.topic()) from 13)::uuid
             ))
             else false
         end
@@ -299,8 +278,11 @@ create policy "Shared trip members can send private trip events"
     on realtime.messages for insert to authenticated
     with check (
         realtime.messages."extension" in ('broadcast', 'presence')
-        and (select private.is_shared_trip_member(
-            nullif(split_part((select realtime.topic()), ':', 2), '')::uuid
-        ))
-        and split_part((select realtime.topic()), ':', 1) = 'shared-trip'
+        and case
+            when (select realtime.topic()) ~ '^shared-trip:[0-9a-fA-F-]{36}$'
+            then (select private.is_shared_trip_member(
+                substring((select realtime.topic()) from 13)::uuid
+            ))
+            else false
+        end
     );
