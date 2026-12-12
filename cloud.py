@@ -53,7 +53,7 @@ class TravelDataPayload(BaseModel):
     @field_validator("data")
     @classmethod
     def validate_data_size(cls, value: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"journal", "packing", "documents", "reminders", "preferences"}
+        allowed = {"journal", "packing", "documents", "reminders", "preferences", "budget"}
         if set(value) - allowed:
             raise ValueError("Unsupported travel data fields.")
         for key in {"journal", "packing", "documents", "reminders"}:
@@ -61,6 +61,8 @@ class TravelDataPayload(BaseModel):
                 raise ValueError(f"{key} must be a list with at most 500 entries.")
         if "preferences" in value and not isinstance(value["preferences"], dict):
             raise ValueError("preferences must be an object.")
+        if "budget" in value and not isinstance(value["budget"], dict):
+            raise ValueError("budget must be an object.")
         try:
             encoded = json.dumps(value, ensure_ascii=False)
         except (TypeError, ValueError):
