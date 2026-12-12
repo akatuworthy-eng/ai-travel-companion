@@ -8,6 +8,7 @@ import os
 import random
 import time
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
@@ -296,6 +297,53 @@ async def search_places(
 ) -> dict:
     results = await _nearby_places(lat, lon, radius, category)
     return {"results": results, "count": len(results), "source": "OpenStreetMap"}
+
+
+
+async def _destination_guide(lat: float, lon: float, name: str) -> dict:
+    cache_key = f"destination-guide:{lat:.3f}:{lon:.3f}:{name.casefold()}"
+    async def fetch():
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": OSM_USER_AGENT}) as client:
+            geo = await client.get("https://en.wikipedia.org/w/api.php", params={
+                "action": "query", "list": "geosearch", "gscoord": f"{lat}|{lon}",
+                "gsradius": 10000, "gslimit": 8, "format": "json",
+            })
+            geo.raise_for_status()
+            pages = (geo.json().get("query") or {}).get("geosearch") or []
+            if not pages:
+                return {"found": False, "source": "Wikimedia Wikipedia"}
+            wanted = name.casefold().strip()
+            page = next((p for p in pages if str(p.get("title", "")).casefold() == wanted), pages[0])
+            title = str(page.get("title") or "")
+            if not title:
+                return {"found": False, "source": "Wikimedia Wikipedia"}
+            response = await client.get("https://en.wikipedia.org/api/rest_v1/page/summary/" + quote(title, safe=""))
+            response.raise_for_status()
+            summary = response.json()
+            return {
+                "found": bool(summary.get("extract")),
+                "title": summary.get("title") or title,
+                "description": summary.get("description") or "",
+                "summary": summary.get("extract") or "",
+                "image": (summary.get("thumbnail") or {}).get("source"),
+                "url": ((summary.get("content_urls") or {}).get("desktop") or {}).get("page"),
+                "source": "Wikimedia Wikipedia",
+                "notice": "Background information only. Confirm current opening hours, prices, entry rules and local conditions with official sources.",
+            }
+    return await _cached_json(cache_key, 21600, fetch)
+
+
+@app.get("/api/destination-guide")
+async def destination_guide(
+    name: str = Query(min_length=2, max_length=120),
+    lat: float = Query(ge=-90, le=90),
+    lon: float = Query(ge=-180, le=180),
+) -> dict:
+    try:
+        return await _destination_guide(lat, lon, name.strip())
+    except (httpx.HTTPError, ValueError):
+        logger.exception("Destination guide provider failed")
+        raise HTTPException(status_code=503, detail="Destination background information is temporarily unavailable.")
 
 
 @app.post("/itinerary", response_model=ItineraryResponse)
