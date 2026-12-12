@@ -76,6 +76,10 @@ Proxies Geoapify Dark Matter raster tiles through the backend so the Geoapify ke
 - If Geoapify or Groq is not configured, the original Nominatim/Overpass/OSRM or OpenAI/fallback paths remain registered. The readiness endpoint shows which providers are configured.
 - AI-generated suggestions are not live venue verification. Confirm opening hours, prices, availability, access and local conditions directly before travelling.
 
+## Shared-trip collaboration foundation
+
+The `migrations/003_shared_trips.sql` migration adds a separate shared-trip data model with owner/editor/viewer permissions, email-bound expiring invitations, hashed invite tokens, atomic invite acceptance, and private Realtime channel authorization. Existing `saved_journeys` rows remain private and are not exposed to collaborators. Apply this migration only after reviewing it against the dedicated Supabase project. The current web app does not yet expose shared-trip creation, invitation management, collaborative editing, or presence UI; those are follow-on implementation and end-to-end test tasks. Before enabling Realtime subscriptions, disable public channel access in the Supabase Realtime settings.
+
 ## Saved journey storage
 
 Saved journeys currently use browser local storage. They remain available in the same browser profile on the same device, but are not synced across devices or user accounts. Clearing browser storage removes them. Cloud-synced journeys require a persistent database, authentication, account controls and a privacy/data-retention design; these are not represented as implemented in this version.
