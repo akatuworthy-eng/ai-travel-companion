@@ -262,7 +262,7 @@ def _render_roam_page(page: str) -> str:
         tile_url = '/api/tiles/{z}/{x}/{y}.png'
     html = FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url))
     html = html.replace('<body><div class="app">', f'<body data-page="{page}"><div class="app">')
-    html = html.replace('</head>', '<link rel="manifest" href="/static/manifest.webmanifest"><link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"><link rel="stylesheet" href="/static/multipage.css?v=1"><link rel="stylesheet" href="/static/product-suite.css?v=1"><link rel="stylesheet" href="/static/destination-guide.css?v=1"></head>')
+    html = html.replace('</head>', '<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/roam-icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"><link rel="stylesheet" href="/static/multipage.css?v=1"><link rel="stylesheet" href="/static/product-suite.css?v=1"><link rel="stylesheet" href="/static/destination-guide.css?v=1"></head>')
     return html.replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/route-planner.js?v=1" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script><script src="/static/multipage.js?v=1" defer></script><script src="/static/product-suite.js?v=1" defer></script><script src="/static/destination-guide.js?v=1" defer></script></body>')
 
 
