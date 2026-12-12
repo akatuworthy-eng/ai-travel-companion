@@ -452,7 +452,7 @@
     const days = Number(journey.days) || 0;
     card.innerHTML = `
       <div class="roam-shared-card-head"><div><h3>${title}</h3><div class="roam-shared-meta">${destination}${days ? " · " + days + " days" : ""}</div></div><span class="roam-shared-role">${isOwner ? "OWNER" : "MEMBER"}</span></div>
-      <div class="roam-shared-actions"><button type="button" data-refresh>Refresh trip</button><button type="button" data-copy>Copy invite link</button>${isOwner ? '<button type="button" data-delete-trip>Delete shared trip</button>' : '<button type="button" data-leave>Leave trip</button>'}</div>
+      <div class="roam-shared-actions"><button type="button" data-refresh>Refresh trip</button>${isOwner ? '<button type="button" data-delete-trip>Delete shared trip</button>' : '<button type="button" data-leave>Leave trip</button>'}</div>
       <div class="roam-shared-presence" data-presence>Live collaboration status: connecting…</div>
       <div class="roam-shared-editor"><label>SHARED ITINERARY DATA (JSON)</label><textarea data-journey spellcheck="false" aria-label="Shared itinerary JSON"></textarea><button type="button" data-save>Save shared changes</button></div>
       ${isOwner ? '<div class="roam-shared-subtitle">INVITE SOMEONE</div><form class="roam-shared-invite" data-invite-form><input type="email" name="email" required maxlength="254" placeholder="Their email address" aria-label="Invite email"><select name="role" aria-label="Invitation role"><option value="viewer">Viewer</option><option value="editor">Editor</option></select><button type="submit">Create invite</button></form><div class="roam-shared-subtitle">MEMBERS</div><div class="roam-shared-members" data-members></div><div class="roam-shared-subtitle">INVITATIONS</div><div class="roam-shared-invitations" data-invitations></div>' : '<div class="roam-shared-subtitle">MEMBERS</div><div class="roam-shared-members" data-members></div>'}
@@ -466,15 +466,6 @@
         card.querySelector("h3").textContent = latest.title;
         setSharedStatus("Shared trip refreshed.");
       } catch (error) { showMessage(error.message); }
-    });
-    card.querySelector("[data-copy]").addEventListener("click", async () => {
-      try {
-        const invite = await api("/api/shared-trips/" + encodeURIComponent(trip.id) + "/invitations", {
-          method: "POST", body: JSON.stringify({ email: session.user.email, role: "viewer", expires_in_days: 1 })
-        });
-        await navigator.clipboard.writeText(new URL(invite.invite_url, location.origin).href);
-        showMessage("A one-day invitation link for your account was copied. Create a new invitation from the form to invite someone else.");
-      } catch (error) { showMessage(error.message || "Could not create invitation."); }
     });
     card.querySelector("[data-save]").addEventListener("click", async () => {
       const button = card.querySelector("[data-save]");
@@ -640,6 +631,12 @@
     sharedStyles();
     const panel = sharedTripsPanel();
     if (!panel) return;
+    if (panel.dataset.initialized === "true") {
+      refreshSharedTrips();
+      processPendingInvite();
+      return;
+    }
+    panel.dataset.initialized = "true";
     sharedJourneyOptions();
     $("#roamCreateShared")?.addEventListener("click", async () => {
       const source = selectedSharedJourney();
@@ -688,14 +685,21 @@
         };
         setAccountButton();
         window.dispatchEvent(new Event("roam:auth-changed"));
-        if (session) await refreshJourneys();
+        if (session) {
+          await refreshJourneys();
+          initSharedTrips();
+        }
         supabase.auth.onAuthStateChange(async (_event, nextSession) => {
           session = nextSession;
           setAccountButton();
           window.dispatchEvent(new Event("roam:auth-changed"));
           if (session) {
             await refreshJourneys();
+            initSharedTrips();
           } else {
+            for (const channel of sharedChannels.values()) supabase.removeChannel(channel);
+            sharedChannels.clear();
+            $("#roamSharedTripsPanel")?.remove();
             localStorage.removeItem(STORAGE_KEY);
             if (typeof renderSaved === "function") renderSaved();
           }
