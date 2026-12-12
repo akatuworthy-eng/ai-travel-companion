@@ -210,3 +210,17 @@ def test_request_id_is_returned_for_support_diagnostics():
     response = client.get("/health")
     assert response.status_code == 200
     assert len(response.headers["x-request-id"]) == 16
+
+
+def test_manifest_has_install_icon():
+    response = client.get("/static/manifest.webmanifest")
+    assert response.status_code == 200
+    manifest = response.json()
+    assert manifest["display"] == "standalone"
+    assert any(icon["src"] == "/static/roam-icon.svg" for icon in manifest["icons"])
+
+
+def test_roam_icon_is_served():
+    response = client.get("/static/roam-icon.svg")
+    assert response.status_code == 200
+    assert "<svg" in response.text
