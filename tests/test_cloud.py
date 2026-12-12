@@ -130,3 +130,23 @@ def test_cloud_static_asset_is_served():
     assert response.status_code == 200
     assert "signInWithPassword" in response.text
     assert "Build a road route" in response.text
+
+
+def test_travel_data_endpoints_require_a_valid_session(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    assert client.get("/api/travel-data").status_code == 401
+    assert client.put("/api/travel-data", json={"data": {"journal": []}}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"data": {"unknown": []}},
+        {"data": {"journal": "not-a-list"}},
+        {"data": {"journal": [{"text": "x" * 61000}]}},
+    ],
+)
+def test_travel_data_rejects_unsupported_or_oversized_payloads(payload):
+    response = client.put("/api/travel-data", json=payload)
+    assert response.status_code == 422
