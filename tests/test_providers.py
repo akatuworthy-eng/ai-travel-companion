@@ -74,6 +74,7 @@ def test_places_search_normalises_geoapify_features(monkeypatch):
                 "categories": ["catering.cafe"],
                 "formatted": "Example Cafe, Abuja, Nigeria",
                 "website": "https://example.test",
+                "wheelchair": "yes",
             },
         }]}
 
@@ -84,6 +85,7 @@ def test_places_search_normalises_geoapify_features(monkeypatch):
     assert place["name"] == "Example Cafe"
     assert place["category"] == "cafe"
     assert place["source"] == "Geoapify"
+    assert place["wheelchair"] == "yes"
 
 
 def test_route_uses_geoapify_geometry_and_directions(monkeypatch):
