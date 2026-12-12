@@ -21,29 +21,6 @@ create table if not exists public.shared_trips (
 create index if not exists shared_trips_owner_updated_idx
     on public.shared_trips (owner_id, updated_at desc);
 
--- Ownership is immutable; transfer must be a separate, audited workflow.
-create or replace function private.prevent_shared_trip_owner_change()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $
-begin
-    if new.owner_id is distinct from old.owner_id then
-        raise exception 'Shared-trip ownership cannot be changed by this operation.'
-            using errcode = '42501';
-    end if;
-    return new;
-end;
-$;
-
-revoke all on function private.prevent_shared_trip_owner_change() from public, anon, authenticated;
-
-drop trigger if exists prevent_shared_trip_owner_change on public.shared_trips;
-create trigger prevent_shared_trip_owner_change
-    before update of owner_id on public.shared_trips
-    for each row execute function private.prevent_shared_trip_owner_change();
-
 create table if not exists public.shared_trip_members (
     trip_id uuid not null references public.shared_trips (id) on delete cascade,
     user_id uuid not null references auth.users (id) on delete cascade,
@@ -207,58 +184,67 @@ create policy "Owners can delete invitations"
     on public.shared_trip_invitations for delete to authenticated
     using ((select private.is_shared_trip_owner(trip_id)));
 
-grant select, insert, update, delete on public.shared_trips to authenticated;
-grant select, insert, update, delete on public.shared_trip_members to authenticated;
-grant select, insert, update, delete on public.shared_trip_invitations to authenticated;
+grant select, insert, delete on public.shared_trips to authenticated;
+revoke update on public.shared_trips from authenticated;
+grant update (title, journey, updated_at) on public.shared_trips to authenticated;
+
+grant select, insert, delete on public.shared_trip_members to authenticated;
+revoke update on public.shared_trip_members from authenticated;
+grant update (role) on public.shared_trip_members to authenticated;
+
+grant select, insert, delete on public.shared_trip_invitations to authenticated;
+revoke update on public.shared_trip_invitations from authenticated;
+grant update (revoked_at) on public.shared_trip_invitations to authenticated;
 revoke all on public.shared_trips, public.shared_trip_members, public.shared_trip_invitations from anon;
 
 -- Invitation acceptance is atomic. The raw invite token never enters the database:
 -- the server hashes it and passes only the SHA-256 digest. The invite is bound to
 -- the signed-in account's JWT email and can be accepted only once before expiry.
+-- Invitation acceptance is atomic. The raw invite token never enters the database:
+-- the server hashes it and passes only the SHA-256 digest. The invite is bound to
+-- the signed-in account's JWT email and can be accepted only once before expiry.
 create or replace function private.accept_shared_trip_invite(p_token_hash text)
 returns uuid
-language plpgsql
+language sql
 security definer
 set search_path = ''
 as $$
-declare
-    v_user_id uuid := (select auth.uid());
-    v_email text := lower(coalesce((select auth.jwt() ->> 'email'), ''));
-    v_invite public.shared_trip_invitations%rowtype;
-begin
-    if v_user_id is null or v_email = '' then
-        raise exception 'Sign in with the invited email address to accept this invitation.'
-            using errcode = '42501';
-    end if;
-
-    if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$' then
-        raise exception 'Invitation is invalid or expired.' using errcode = '22023';
-    end if;
-
-    select * into v_invite
-    from public.shared_trip_invitations i
-    where i.token_hash = p_token_hash
-      and i.invited_email = v_email
-      and i.accepted_at is null
-      and i.revoked_at is null
-      and i.expires_at > now()
-    for update;
-
-    if not found then
-        raise exception 'Invitation is invalid, expired, revoked, or belongs to another email.'
-            using errcode = '42501';
-    end if;
-
-    insert into public.shared_trip_members (trip_id, user_id, role)
-    values (v_invite.trip_id, v_user_id, v_invite.role)
-    on conflict (trip_id, user_id) do nothing;
-
-    update public.shared_trip_invitations
-    set accepted_at = now(), accepted_by = v_user_id
-    where id = v_invite.id;
-
-    return v_invite.trip_id;
-end;
+    with eligible_invite as (
+        select i.id, i.trip_id, i.role
+        from public.shared_trip_invitations i
+        where (select auth.uid()) is not null
+          and lower(coalesce((select auth.jwt() ->> 'email'), '')) = i.invited_email
+          and p_token_hash ~ '^[a-f0-9]{64}$'
+          and i.token_hash = p_token_hash
+          and i.accepted_at is null
+          and i.revoked_at is null
+          and i.expires_at > now()
+        for update
+    ),
+    add_member as (
+        insert into public.shared_trip_members (trip_id, user_id, role)
+        select e.trip_id, (select auth.uid()), e.role
+        from eligible_invite e
+        on conflict (trip_id, user_id) do nothing
+        returning trip_id
+    ),
+    member_ready as (
+        select trip_id from add_member
+        union
+        select e.trip_id
+        from eligible_invite e
+        join public.shared_trip_members m
+          on m.trip_id = e.trip_id and m.user_id = (select auth.uid())
+    ),
+    mark_accepted as (
+        update public.shared_trip_invitations i
+        set accepted_at = now(), accepted_by = (select auth.uid())
+        from eligible_invite e
+        where i.id = e.id
+          and exists (select 1 from member_ready mr where mr.trip_id = e.trip_id)
+        returning i.trip_id
+    )
+    select trip_id from mark_accepted limit 1
 $$;
 
 revoke all on function private.accept_shared_trip_invite(text) from public, anon;
@@ -272,7 +258,7 @@ language sql
 security invoker
 set search_path = ''
 as $$
-    select private.accept_shared_trip_invite(p_token_hash);
+    select private.accept_shared_trip_invite(p_token_hash)
 $$;
 
 revoke all on function public.accept_shared_trip_invite(text) from public, anon;
