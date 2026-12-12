@@ -7,6 +7,7 @@ import logging
 import os
 import random
 import time
+import uuid
 from typing import Literal
 from urllib.parse import quote
 
@@ -38,7 +39,18 @@ app = FastAPI(
 
 @app.middleware("http")
 async def add_security_headers(request, call_next):
+    started = time.perf_counter()
+    request_id = uuid.uuid4().hex[:16]
     response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "http_request method=%s path=%s status=%s duration_ms=%s request_id=%s",
+        request.method,
+        request.url.path,
+        response.status_code,
+        round((time.perf_counter() - started) * 1000),
+        request_id,
+    )
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
