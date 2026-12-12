@@ -153,3 +153,5 @@ def test_service_worker_is_available_with_root_scope():
     assert response.status_code == 200
     assert response.headers.get("service-worker-allowed") == "/"
     assert "roam-shell-v2" in response.text
+    assert "publicCacheable" in response.text
+    assert "'/api/journeys'" not in response.text
