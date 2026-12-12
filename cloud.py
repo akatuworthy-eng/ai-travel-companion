@@ -14,7 +14,7 @@ from uuid import UUID
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 load_dotenv()
 logger = logging.getLogger("ai_travel_companion.cloud")
@@ -44,6 +44,25 @@ class JourneyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(default="", max_length=120)
     journey: JourneyDocument
+
+
+class TravelDataPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    data: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("data")
+    @classmethod
+    def validate_data_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        allowed = {"journal", "packing", "documents", "reminders", "preferences"}
+        if set(value) - allowed:
+            raise ValueError("Unsupported travel data fields.")
+        try:
+            encoded = json.dumps(value, ensure_ascii=False)
+        except (TypeError, ValueError):
+            raise ValueError("Travel data must be JSON serializable.")
+        if len(encoded.encode("utf-8")) > 60000:
+            raise ValueError("Travel data is too large to sync.")
+        return value
 
 
 class Waypoint(BaseModel):
@@ -102,6 +121,7 @@ async def _db_request(
     params: dict[str, str] | None = None,
     payload: dict[str, Any] | None = None,
     prefer: str | None = None,
+    table: str = "saved_journeys",
 ) -> Any:
     headers = {
         "apikey": api_key,
@@ -114,7 +134,7 @@ async def _db_request(
         async with httpx.AsyncClient(timeout=15) as client:
             response = await client.request(
                 method,
-                f"{base_url}/rest/v1/saved_journeys",
+                f"{base_url}/rest/v1/{table}",
                 params=params,
                 json=payload,
                 headers=headers,
@@ -169,6 +189,41 @@ async def auth_me(authorization: str | None = Header(default=None)) -> dict[str,
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         logger.exception("Could not retrieve authenticated user")
         raise HTTPException(status_code=503, detail="Authentication is temporarily unavailable.")
+
+
+@router.get("/travel-data")
+async def get_travel_data(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "GET",
+        params={"select": "data,updated_at", "limit": "1"},
+        table="user_travel_data",
+    )
+    if not rows:
+        return {"data": {}, "updated_at": None}
+    return rows[0]
+
+
+@router.put("/travel-data")
+async def save_travel_data(
+    payload: TravelDataPayload,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    base_url, api_key, token, user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "POST",
+        params={"on_conflict": "user_id", "select": "data,updated_at"},
+        payload={
+            "user_id": user_id,
+            "data": payload.data,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        },
+        prefer="resolution=merge-duplicates,return=representation",
+        table="user_travel_data",
+    )
+    if not rows:
+        raise HTTPException(status_code=503, detail="Travel data could not be synced.")
+    return rows[0]
 
 
 @router.get("/journeys")
