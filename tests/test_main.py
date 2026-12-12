@@ -155,3 +155,22 @@ def test_service_worker_is_available_with_root_scope():
     assert "roam-shell-v2" in response.text
     assert "publicCacheable" in response.text
     assert "'/api/journeys'" not in response.text
+
+
+def test_destination_guide_returns_reference_payload(monkeypatch):
+    async def fake_guide(lat, lon, name):
+        assert lat == pytest.approx(9.05)
+        assert lon == pytest.approx(7.49)
+        assert name == "Abuja"
+        return {"found": True, "title": "Abuja", "summary": "A planned city in Nigeria.", "source": "Wikimedia Wikipedia"}
+
+    monkeypatch.setattr(main, "_destination_guide", fake_guide)
+    response = client.get("/api/destination-guide", params={"name": "Abuja", "lat": 9.05, "lon": 7.49})
+    assert response.status_code == 200
+    assert response.json()["found"] is True
+    assert response.json()["source"] == "Wikimedia Wikipedia"
+
+
+def test_destination_guide_validates_coordinates_and_name():
+    assert client.get("/api/destination-guide", params={"name": "A", "lat": 9, "lon": 7}).status_code == 422
+    assert client.get("/api/destination-guide", params={"name": "Abuja", "lat": 91, "lon": 7}).status_code == 422
