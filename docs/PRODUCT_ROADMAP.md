@@ -12,9 +12,10 @@ This document separates shipped behaviour from work that still requires infrastr
 
 ## Phase 2 — Destination intelligence
 - Destination geocoding and nearby-place discovery use the configured location provider.
+- Explore includes a source-attributed Wikipedia background guide, selected using nearby geosearch and cached server-side for six hours.
 - Place details can display mapped address, listed hours, phone, website and wheelchair-access metadata.
 - Photos use Wikimedia Commons with source attribution.
-- Remaining: richer editorial destination guides, verified local practical guidance, opening-hours validation and destination-specific accessibility coverage.
+- Remaining: verified local practical guidance, opening-hours validation and destination-specific accessibility coverage.
 
 ## Phase 3 — Immersive trip planning
 - Itinerary generation, multi-day stop organisation and route planning are available.
@@ -38,6 +39,7 @@ This document separates shipped behaviour from work that still requires infrastr
 
 ## Phase 6 — Production hardening
 - Existing automated API tests and GitHub Actions provide a baseline.
+- CI now checks syntax for every JavaScript file under `static/` before running the Python test suite.
 - Remaining: browser/device test matrix, security review of auth and RLS, rate limiting strategy, structured monitoring, alerting, backup/restore drill, privacy/data deletion workflow and provider SLA review.
 
 ## Operational constraints
