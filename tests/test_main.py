@@ -224,3 +224,15 @@ def test_roam_icon_is_served():
     response = client.get("/static/roam-icon.svg")
     assert response.status_code == 200
     assert "<svg" in response.text
+
+
+def test_trip_schedule_backup_and_share_assets_are_wired():
+    product_suite = client.get("/static/product-suite.js").text
+    atlas = client.get("/static/atlas.js").text
+    share = client.get("/static/roam-next.js").text
+    assert "function exportBackup" in product_suite
+    assert "function importBackup" in product_suite
+    assert "function checkDueReminders" in product_suite
+    assert "function renderScheduleWarnings" in atlas
+    assert "startTime:p.startTime" in share
+    assert "safe(p.startTime)" in share
