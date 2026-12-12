@@ -34,13 +34,13 @@ This document separates shipped behaviour from work that still requires infrastr
 - Reminders are local and are not guaranteed while the app is closed.
 - Added local JSON backup export/import for the active trip, journal and checklists.
 - Reminders can have a due time and notify while the app is open; browser notifications are used only if permission has already been granted.
-- Added authenticated cloud sync APIs for journal, checklists, reminders and preferences, plus a migration with per-user row-level security.
+- Added authenticated cloud sync APIs for journal, checklists, reminders, preferences and trip budgets, plus a migration with per-user row-level security.
 - Remaining: actual cloud sync activation requires the dedicated Roam Supabase project and migration 002. Offline map tiles and provider responses are still not bundled. Do not store identity document scans or payment details in the local checklist.
 
 ## Phase 5 — Connected travel platform
 - Existing code contains Supabase Auth and saved-journey API integration behind server configuration.
 - Cloud journey and personal travel-data sync APIs are implemented. Apply migrations `001_saved_journeys.sql` and `002_user_travel_data.sql` in a dedicated Roam Supabase project, then configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Render to activate them.
-- Added authenticated cloud data export and deletion endpoints. Deletion removes cloud journeys and synced personal travel data, not the Supabase login or device-local data.
+- Added authenticated cloud data export and atomic deletion endpoints. Deletion removes cloud journeys and synced personal travel data, not the Supabase login or device-local data.
 - Collaborative editing, invitations and realtime presence remain unimplemented; they require a live dedicated project, tested membership/RLS policies and a defined invitation delivery channel.
 - Live booking integrations remain external search links; no booking or payment provider has been connected.
 - No unrelated Supabase project was reused. A new project may incur charges and requires an explicit cost review and organization selection before creation.
