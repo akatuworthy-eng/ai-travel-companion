@@ -56,6 +56,11 @@ class TravelDataPayload(BaseModel):
         allowed = {"journal", "packing", "documents", "reminders", "preferences"}
         if set(value) - allowed:
             raise ValueError("Unsupported travel data fields.")
+        for key in {"journal", "packing", "documents", "reminders"}:
+            if key in value and (not isinstance(value[key], list) or len(value[key]) > 500):
+                raise ValueError(f"{key} must be a list with at most 500 entries.")
+        if "preferences" in value and not isinstance(value["preferences"], dict):
+            raise ValueError("preferences must be an object.")
         try:
             encoded = json.dumps(value, ensure_ascii=False)
         except (TypeError, ValueError):
