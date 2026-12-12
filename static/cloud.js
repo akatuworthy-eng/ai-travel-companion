@@ -307,11 +307,18 @@
         replaceLocalSaveHandler();
         const { data } = await supabase.auth.getSession();
         session = data.session;
+        window.roamCloud = {
+          isSignedIn: () => Boolean(session?.access_token),
+          getTravelData: () => api("/api/travel-data"),
+          saveTravelData: (data) => api("/api/travel-data", { method: "PUT", body: JSON.stringify({ data }) })
+        };
         setAccountButton();
+        window.dispatchEvent(new Event("roam:auth-changed"));
         if (session) await refreshJourneys();
         supabase.auth.onAuthStateChange(async (_event, nextSession) => {
           session = nextSession;
           setAccountButton();
+          window.dispatchEvent(new Event("roam:auth-changed"));
           if (session) {
             await refreshJourneys();
           } else {
