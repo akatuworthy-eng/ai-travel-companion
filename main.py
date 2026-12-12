@@ -215,6 +215,7 @@ async def _nearby_places(lat: float, lon: float, radius: int, category: str) -> 
                 "website": tags.get("website"),
                 "opening_hours": tags.get("opening_hours"),
                 "phone": tags.get("phone"),
+                "wheelchair": tags.get("wheelchair"),
                 "source": "OpenStreetMap",
             })
         return results
