@@ -104,7 +104,7 @@
       .roam-auth-switch{border:0;background:none;color:#a8efc8;font-size:11px;padding:8px}
       .roam-auth-note{font-size:10px!important;color:#7e918b!important}
       .roam-cloud-message{position:fixed;z-index:5000;bottom:22px;left:50%;transform:translateX(-50%);max-width:min(90vw,480px);padding:12px 18px;border-radius:12px;background:#d6f27b;color:#132018;font-size:12px;font-weight:700;box-shadow:0 18px 50px #0008}
-      .cloud-account{border:1px solid #365047;background:#172820;color:#a8efc8;border-radius:999px;padding:9px 13px;font-size:11px;font-weight:700}
+      .cloud-account{border:1px solid #365047;background:#172820;color:#a8efc8;border-radius:999px;padding:9px 13px;font-size:11px;font-weight:700}.cloud-account-danger{border-color:#875b51;background:#33201d;color:#ffd3c9}.cloud-account:disabled{opacity:.55}
       .roam-route-panel{margin-top:12px;padding:13px;border:1px solid #365047;border-radius:12px;background:#0c171a;color:#d6e6df;font-size:11px;line-height:1.6}
       .roam-route-panel ol{padding-left:18px;margin:8px 0 0;max-height:145px;overflow:auto}
       .roam-route-panel li{padding:3px 0;color:#aabbb5}
@@ -161,6 +161,66 @@
     }
   }
 
+  function setCloudDataControls() {
+    const top = $(".top-actions");
+    if (!top) return;
+    let exportButton = $("#roamExportCloudData");
+    let deleteButton = $("#roamDeleteCloudData");
+    if (!session) {
+      exportButton?.remove();
+      deleteButton?.remove();
+      return;
+    }
+    if (!exportButton) {
+      exportButton = document.createElement("button");
+      exportButton.id = "roamExportCloudData";
+      exportButton.className = "cloud-account";
+      exportButton.type = "button";
+      exportButton.textContent = "Export cloud data";
+      top.appendChild(exportButton);
+      exportButton.addEventListener("click", async () => {
+        exportButton.disabled = true;
+        try {
+          const data = await api("/api/account-data/export");
+          const blob = new Blob([JSON.stringify({ app: "Roam", schemaVersion: 1, ...data }, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "roam-cloud-export-" + new Date().toISOString().slice(0, 10) + ".json";
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showMessage("Your cloud data export is ready. Keep the file private.");
+        } catch (error) {
+          showMessage(error.message || "Could not export cloud data.");
+        } finally {
+          exportButton.disabled = false;
+        }
+      });
+    }
+    if (!deleteButton) {
+      deleteButton = document.createElement("button");
+      deleteButton.id = "roamDeleteCloudData";
+      deleteButton.className = "cloud-account cloud-account-danger";
+      deleteButton.type = "button";
+      deleteButton.textContent = "Delete cloud trip data";
+      top.appendChild(deleteButton);
+      deleteButton.addEventListener("click", async () => {
+        if (!confirm("Delete all cloud-saved journeys and synced notes, checklists and reminders from your Roam account? This does not delete your login or the local copy on this device.")) return;
+        deleteButton.disabled = true;
+        try {
+          await api("/api/account-data", { method: "DELETE" });
+          localStorage.removeItem(STORAGE_KEY);
+          if (typeof renderSaved === "function") renderSaved();
+          showMessage("Cloud trip data deleted. Your Roam login and device-local data remain.");
+        } catch (error) {
+          showMessage(error.message || "Could not delete cloud trip data.");
+        } finally {
+          deleteButton.disabled = false;
+        }
+      });
+    }
+  }
+
   function setAccountButton() {
     let button = $("#roamAccountButton");
     if (!button) {
@@ -170,6 +230,7 @@
       $(".top-actions")?.appendChild(button);
     }
     button.textContent = session ? "Account · " + (session.user?.email || "Signed in") : "Sign in to sync";
+    setCloudDataControls();
     button.onclick = async () => {
       if (!session) {
         const dialog = authDialog();
