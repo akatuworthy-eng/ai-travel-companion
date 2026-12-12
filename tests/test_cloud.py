@@ -144,6 +144,7 @@ def test_travel_data_endpoints_require_a_valid_session(monkeypatch):
     [
         {"data": {"unknown": []}},
         {"data": {"journal": "not-a-list"}},
+        {"data": {"budget": "not-an-object"}},
         {"data": {"journal": [{"text": "x" * 61000}]}},
     ],
 )
