@@ -116,6 +116,7 @@ def _normalise_place(feature: dict[str, Any]) -> dict[str, Any] | None:
         "website": props.get("website") or raw.get("website"),
         "opening_hours": props.get("opening_hours") or raw.get("opening_hours"),
         "phone": contact.get("phone") or raw.get("phone"),
+        "wheelchair": raw.get("wheelchair") or props.get("wheelchair"),
         "source": "Geoapify",
     }
 

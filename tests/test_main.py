@@ -138,3 +138,20 @@ def test_roam_pages_render_with_correct_page_identity(path, page):
     assert 'href="/assistant" data-page-link="assistant"' in response.text
     assert 'href="/profile" data-page-link="profile"' in response.text
     assert '/static/multipage.js?v=1' in response.text
+
+
+def test_roam_pages_include_product_suite_and_install_manifest():
+    response = client.get("/trips")
+    assert response.status_code == 200
+    assert '/static/product-suite.js?v=1' in response.text
+    assert '/static/product-suite.css?v=1' in response.text
+    assert '/static/manifest.webmanifest' in response.text
+
+
+def test_service_worker_is_available_with_root_scope():
+    response = client.get("/service-worker.js")
+    assert response.status_code == 200
+    assert response.headers.get("service-worker-allowed") == "/"
+    assert "roam-shell-v2" in response.text
+    assert "publicCacheable" in response.text
+    assert "'/api/journeys'" not in response.text

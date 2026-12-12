@@ -1,0 +1,9 @@
+{
+  "name": "Roam — Travel Companion",
+  "short_name": "Roam",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7ef",
+  "theme_color": "#123f2d",
+  "description": "Discover destinations, plan thoughtful trips and keep journey details together."
+}
