@@ -53,7 +53,7 @@ class TravelDataPayload(BaseModel):
     @field_validator("data")
     @classmethod
     def validate_data_size(cls, value: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"journal", "packing", "documents", "reminders", "preferences"}
+        allowed = {"journal", "packing", "documents", "reminders", "preferences", "budget"}
         if set(value) - allowed:
             raise ValueError("Unsupported travel data fields.")
         for key in {"journal", "packing", "documents", "reminders"}:
@@ -61,6 +61,8 @@ class TravelDataPayload(BaseModel):
                 raise ValueError(f"{key} must be a list with at most 500 entries.")
         if "preferences" in value and not isinstance(value["preferences"], dict):
             raise ValueError("preferences must be an object.")
+        if "budget" in value and not isinstance(value["budget"], dict):
+            raise ValueError("budget must be an object.")
         try:
             encoded = json.dumps(value, ensure_ascii=False)
         except (TypeError, ValueError):
@@ -252,18 +254,12 @@ async def export_account_data(authorization: str | None = Header(default=None)) 
 
 @router.delete("/account-data", status_code=204)
 async def delete_account_data(authorization: str | None = Header(default=None)) -> None:
-    """Delete cloud journeys and synced personal travel data, but not the auth account."""
+    """Atomically delete cloud journeys and synced personal data, not the auth account."""
     base_url, api_key, token, _user_id = await _authenticated_user(authorization)
     await _db_request(
-        base_url, api_key, token, "DELETE",
-        params={"select": "id"},
-        prefer="return=representation",
-    )
-    await _db_request(
-        base_url, api_key, token, "DELETE",
-        params={"select": "user_id"},
-        prefer="return=representation",
-        table="user_travel_data",
+        base_url, api_key, token, "POST",
+        payload={},
+        table="rpc/delete_my_roam_data",
     )
     return None
 

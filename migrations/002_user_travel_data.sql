@@ -32,3 +32,23 @@ create policy "Users can delete their own travel data"
     using ((select auth.uid()) = user_id);
 
 grant select, insert, update, delete on public.user_travel_data to authenticated;
+
+
+-- Run both deletes in one Postgres transaction through an authenticated RPC.
+create or replace function public.delete_my_roam_data()
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+    delete from public.saved_journeys
+    where user_id = (select auth.uid());
+
+    delete from public.user_travel_data
+    where user_id = (select auth.uid());
+end;
+$$;
+
+revoke all on function public.delete_my_roam_data() from public, anon;
+grant execute on function public.delete_my_roam_data() to authenticated;
