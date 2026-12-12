@@ -174,3 +174,32 @@ def test_destination_guide_returns_reference_payload(monkeypatch):
 def test_destination_guide_validates_coordinates_and_name():
     assert client.get("/api/destination-guide", params={"name": "A", "lat": 9, "lon": 7}).status_code == 422
     assert client.get("/api/destination-guide", params={"name": "Abuja", "lat": 91, "lon": 7}).status_code == 422
+
+
+def test_security_headers_are_present_on_app_responses():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=(self)"
+
+
+def test_private_cloud_responses_are_not_cacheable():
+    response = client.get("/api/cloud/config")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["pragma"] == "no-cache"
+
+
+def test_readiness_reports_integrations_without_exposing_credentials(monkeypatch):
+    monkeypatch.setenv("GEOAPIFY_API_KEY", "test-secret")
+    monkeypatch.setenv("GROQ_API_KEY", "test-secret")
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["integrations"]["geoapify"] is True
+    assert body["integrations"]["groq"] is True
+    assert body["integrations"]["supabase"] is False
+    assert "test-secret" not in response.text
