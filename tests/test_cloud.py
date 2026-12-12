@@ -181,3 +181,11 @@ def test_travel_data_upsert_is_scoped_to_verified_user(monkeypatch):
     assert captured["method"] == "POST"
     assert captured["payload"]["user_id"] == "11111111-1111-4111-8111-111111111111"
     assert captured["prefer"] == "resolution=merge-duplicates,return=representation"
+
+
+def test_cloud_script_offers_data_export_and_delete_controls():
+    response = client.get("/static/cloud.js")
+    assert response.status_code == 200
+    assert "/api/account-data/export" in response.text
+    assert "/api/account-data" in response.text
+    assert "does not delete your login" in response.text
