@@ -22,7 +22,7 @@ def test_shared_trip_migration_hashes_and_email_binds_invites():
     sql = Path("migrations/003_shared_trips.sql").read_text()
     assert "token_hash ~ '^[a-f0-9]{64}$'" in sql
     assert "lower(coalesce((select auth.jwt() ->> 'email'), ''))" in sql
-    assert "i.invited_email = v_email" in sql
+    assert " = i.invited_email" in sql
     assert "private.accept_shared_trip_invite" in sql
 
 

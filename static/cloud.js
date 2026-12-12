@@ -340,6 +340,324 @@
     });
   }
 
+
+  let sharedChannels = new Map();
+  let pendingInviteToken = new URLSearchParams(location.search).get("invite");
+
+  function sharedTripsPanel() {
+    let panel = $("#roamSharedTripsPanel");
+    if (panel) return panel;
+    const tripsPage = $('.roam-page-view[data-view="trips"]');
+    if (!tripsPage) return null;
+    panel = document.createElement("section");
+    panel.id = "roamSharedTripsPanel";
+    panel.className = "roam-shared-panel";
+    panel.innerHTML = `
+      <div class="roam-shared-heading">
+        <div><span class="roam-shared-eyebrow">TRAVEL TOGETHER</span><h2>Shared trips</h2><p>Plan with people you invite. Private saved journeys stay private until you create a shared copy.</p></div>
+        <button type="button" class="cloud-account" id="roamRefreshShared">Refresh</button>
+      </div>
+      <div class="roam-shared-create">
+        <label for="roamSharedSource">Choose a saved journey to share</label>
+        <select id="roamSharedSource"></select>
+        <button type="button" class="primary" id="roamCreateShared">Create shared copy ↗</button>
+      </div>
+      <div id="roamSharedStatus" class="roam-shared-status" role="status"></div>
+      <div id="roamSharedList" class="roam-shared-list"></div>`;
+    const savedPanel = $("#savedPanel", tripsPage);
+    if (savedPanel) savedPanel.after(panel); else tripsPage.append(panel);
+    return panel;
+  }
+
+  function sharedStyles() {
+    if ($("#roamSharedStyles")) return;
+    const style = document.createElement("style");
+    style.id = "roamSharedStyles";
+    style.textContent = `
+      .roam-shared-panel{margin:18px 0 26px;padding:clamp(18px,3vw,28px);border:1px solid #dfe8dc;border-radius:22px;background:linear-gradient(145deg,#fffef9,#eef5e9);color:#153d2c}
+      .roam-shared-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.roam-shared-eyebrow{font-size:9px;font-weight:900;letter-spacing:2px;color:#52745e}.roam-shared-heading h2{margin:7px 0;color:#153d2c;font:800 23px Manrope,sans-serif}.roam-shared-heading p{margin:0;max-width:600px;color:#68796e;font-size:11px;line-height:1.65}
+      .roam-shared-create{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end;margin:18px 0;padding:14px;border:1px solid #dce7d8;border-radius:15px;background:#ffffffa8}.roam-shared-create label{grid-column:1/-1;font-size:10px;font-weight:700;color:#52745e}.roam-shared-create select,.roam-shared-card input,.roam-shared-card textarea,.roam-shared-card select{min-width:0;width:100%;padding:10px;border:1px solid #d3dfd0;border-radius:9px;background:#fff;color:#173b2b;font:inherit;font-size:11px}.roam-shared-create button{min-height:39px;padding:0 14px;border:0;border-radius:10px;background:#c7f451;color:#173b2b;font-size:10px;font-weight:800}
+      .roam-shared-status{min-height:18px;color:#52745e;font-size:10px}.roam-shared-list{display:grid;gap:12px}.roam-shared-card{padding:15px;border:1px solid #dce7d8;border-radius:15px;background:#fff}.roam-shared-card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.roam-shared-card h3{margin:0 0 5px;font:800 16px Manrope,sans-serif;color:#173b2b}.roam-shared-meta{font-size:10px;color:#68796e}.roam-shared-role{font-size:9px;font-weight:800;color:#426a4f;background:#edf6e6;padding:6px 9px;border-radius:99px}.roam-shared-actions{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.roam-shared-actions button{padding:8px 10px;border:1px solid #d3dfd0;border-radius:9px;background:#f5f8f1;color:#315b40;font-size:10px;font-weight:700}.roam-shared-actions button:disabled{opacity:.5}.roam-shared-editor{display:grid;gap:8px;margin-top:12px}.roam-shared-editor label,.roam-shared-subtitle{font-size:10px;font-weight:800;color:#52745e}.roam-shared-editor textarea{min-height:150px;font:10px/1.5 ui-monospace,monospace;resize:vertical}.roam-shared-invite{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;margin:12px 0}.roam-shared-invite input,.roam-shared-invite select{padding:9px;border:1px solid #d3dfd0;border-radius:9px;background:#fff;color:#173b2b;font-size:10px}.roam-shared-invite button{border:0;border-radius:9px;background:#c7f451;color:#173b2b;padding:0 12px;font-size:10px;font-weight:800}.roam-shared-members,.roam-shared-invitations{display:grid;gap:7px;margin-top:10px}.roam-shared-person{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:9px;background:#f5f8f1;color:#315b40;font-size:10px}.roam-shared-person button{border:0;background:none;color:#8b4c3d;font-size:10px}.roam-shared-presence{margin-top:10px;color:#52745e;font-size:10px}.roam-shared-empty{padding:18px;border:1px dashed #cbd9c6;border-radius:13px;color:#68796e;font-size:11px;line-height:1.6}
+      @media(max-width:600px){.roam-shared-create{grid-template-columns:1fr}.roam-shared-invite{grid-template-columns:1fr 1fr}.roam-shared-invite input{grid-column:1/-1}.roam-shared-heading{flex-direction:column}}
+    `;
+    document.head.appendChild(style);
+  }
+
+  function setSharedStatus(message) {
+    const node = $("#roamSharedStatus");
+    if (node) node.textContent = message || "";
+  }
+
+  function sharedJourneyOptions() {
+    const select = $("#roamSharedSource");
+    if (!select) return;
+    let journeys = [];
+    try { journeys = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch {}
+    if (window.currentTrip?.destination) {
+      journeys = [{ ...window.currentTrip, id: "__active__", title: window.currentTrip.destination }, ...journeys];
+    }
+    const unique = new Map();
+    journeys.forEach((journey, index) => {
+      if (journey && journey.destination) unique.set(String(journey.id || journey.destination + index), journey);
+    });
+    select.innerHTML = "";
+    if (!unique.size) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No saved journeys yet — save a journey first";
+      select.append(option);
+      return;
+    }
+    for (const [id, journey] of unique) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = journey.title || journey.destination;
+      select.append(option);
+    }
+  }
+
+  function selectedSharedJourney() {
+    let journeys = [];
+    try { journeys = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch {}
+    if (window.currentTrip?.destination) journeys.unshift({ ...window.currentTrip, id: "__active__", title: window.currentTrip.destination });
+    return journeys.find((journey) => String(journey.id || "") === $("#roamSharedSource")?.value) || null;
+  }
+
+  async function refreshSharedTrips() {
+    if (!session) return;
+    const list = $("#roamSharedList");
+    if (!list) return;
+    setSharedStatus("Loading your shared trips…");
+    try {
+      const trips = await api("/api/shared-trips");
+      list.innerHTML = "";
+      if (!trips.length) {
+        list.innerHTML = '<div class="roam-shared-empty">No shared trips yet. Choose one of your saved journeys above to create a shared copy. Your original private journey will not be changed.</div>';
+      }
+      for (const trip of trips) await renderSharedTrip(trip, list);
+      setSharedStatus(trips.length + " shared trip" + (trips.length === 1 ? "" : "s") + " available to your account.");
+    } catch (error) {
+      setSharedStatus(error.message || "Could not load shared trips.");
+    }
+  }
+
+  async function renderSharedTrip(trip, list) {
+    const card = document.createElement("article");
+    card.className = "roam-shared-card";
+    card.dataset.tripId = trip.id;
+    const isOwner = trip.owner_id === session?.user?.id;
+    const journey = trip.journey || {};
+    const title = escapeText(trip.title || journey.destination || "Shared trip");
+    const destination = escapeText(journey.destination || "Destination not specified");
+    const days = Number(journey.days) || 0;
+    card.innerHTML = `
+      <div class="roam-shared-card-head"><div><h3>${title}</h3><div class="roam-shared-meta">${destination}${days ? " · " + days + " days" : ""}</div></div><span class="roam-shared-role">${isOwner ? "OWNER" : "MEMBER"}</span></div>
+      <div class="roam-shared-actions"><button type="button" data-refresh>Refresh trip</button>${isOwner ? '<button type="button" data-delete-trip>Delete shared trip</button>' : '<button type="button" data-leave>Leave trip</button>'}</div>
+      <div class="roam-shared-presence" data-presence>Live collaboration status: connecting…</div>
+      <div class="roam-shared-editor"><label>SHARED ITINERARY DATA (JSON)</label><textarea data-journey spellcheck="false" aria-label="Shared itinerary JSON"></textarea><button type="button" data-save>Save shared changes</button></div>
+      ${isOwner ? '<div class="roam-shared-subtitle">INVITE SOMEONE</div><form class="roam-shared-invite" data-invite-form><input type="email" name="email" required maxlength="254" placeholder="Their email address" aria-label="Invite email"><select name="role" aria-label="Invitation role"><option value="viewer">Viewer</option><option value="editor">Editor</option></select><button type="submit">Create invite</button></form><div class="roam-shared-subtitle">MEMBERS</div><div class="roam-shared-members" data-members></div><div class="roam-shared-subtitle">INVITATIONS</div><div class="roam-shared-invitations" data-invitations></div>' : '<div class="roam-shared-subtitle">MEMBERS</div><div class="roam-shared-members" data-members></div>'}
+    `;
+    card.querySelector("[data-journey]").value = JSON.stringify(journey, null, 2);
+    list.append(card);
+    card.querySelector("[data-refresh]").addEventListener("click", async () => {
+      try {
+        const latest = await api("/api/shared-trips/" + encodeURIComponent(trip.id));
+        card.querySelector("[data-journey]").value = JSON.stringify(latest.journey || {}, null, 2);
+        card.querySelector("h3").textContent = latest.title;
+        setSharedStatus("Shared trip refreshed.");
+      } catch (error) { showMessage(error.message); }
+    });
+    card.querySelector("[data-save]").addEventListener("click", async () => {
+      const button = card.querySelector("[data-save]");
+      button.disabled = true;
+      try {
+        const parsed = JSON.parse(card.querySelector("[data-journey]").value);
+        await api("/api/shared-trips/" + encodeURIComponent(trip.id), {
+          method: "PATCH", body: JSON.stringify({ journey: parsed })
+        });
+        const channel = sharedChannels.get(trip.id);
+        if (channel) await channel.send({ type: "broadcast", event: "trip-updated", payload: { updated_at: new Date().toISOString() } });
+        showMessage("Shared trip changes saved.");
+        await refreshSharedTrips();
+      } catch (error) { showMessage(error instanceof SyntaxError ? "The itinerary must be valid JSON." : error.message); }
+      finally { button.disabled = false; }
+    });
+    card.querySelector("[data-delete-trip]")?.addEventListener("click", async () => {
+      if (!confirm("Delete this shared trip for everyone?")) return;
+      try { await api("/api/shared-trips/" + encodeURIComponent(trip.id), { method: "DELETE" }); await refreshSharedTrips(); }
+      catch (error) { showMessage(error.message); }
+    });
+    card.querySelector("[data-leave]")?.addEventListener("click", async () => {
+      if (!confirm("Leave this shared trip?")) return;
+      try { await api("/api/shared-trips/" + encodeURIComponent(trip.id) + "/members/" + encodeURIComponent(session.user.id), { method: "DELETE" }); await refreshSharedTrips(); }
+      catch (error) { showMessage(error.message); }
+    });
+    card.querySelector("[data-invite-form]")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector("button");
+      button.disabled = true;
+      try {
+        const invite = await api("/api/shared-trips/" + encodeURIComponent(trip.id) + "/invitations", {
+          method: "POST",
+          body: JSON.stringify({ email: form.email.value, role: form.role.value, expires_in_days: 7 })
+        });
+        await navigator.clipboard.writeText(new URL(invite.invite_url, location.origin).href);
+        showMessage("Invitation link copied. Share it only with the invited email address.");
+        await loadSharedTripPeople(trip.id, card, isOwner);
+      } catch (error) { showMessage(error.message || "Could not create invitation."); }
+      finally { button.disabled = false; }
+    });
+    await loadSharedTripPeople(trip.id, card, isOwner);
+    subscribeSharedTrip(trip, card);
+  }
+
+  async function loadSharedTripPeople(tripId, card, isOwner) {
+    try {
+      const members = await api("/api/shared-trips/" + encodeURIComponent(tripId) + "/members");
+      const memberBox = card.querySelector("[data-members]");
+      if (memberBox) {
+        memberBox.innerHTML = members.length ? "" : '<div class="roam-shared-meta">No additional members yet.</div>';
+        members.forEach((member) => {
+          const row = document.createElement("div");
+          row.className = "roam-shared-person";
+          const label = document.createElement("span");
+          label.textContent = member.user_id === session.user.id ? "You · " + member.role : member.user_id.slice(0, 8) + "… · " + member.role;
+          row.append(label);
+          if (isOwner) {
+            const controls = document.createElement("span");
+            const select = document.createElement("select");
+            select.setAttribute("aria-label", "Member role");
+            select.innerHTML = '<option value="viewer">Viewer</option><option value="editor">Editor</option>';
+            select.value = member.role;
+            select.addEventListener("change", async () => {
+              try {
+                await api("/api/shared-trips/" + encodeURIComponent(tripId) + "/members/" + encodeURIComponent(member.user_id), { method: "PATCH", body: JSON.stringify({ role: select.value }) });
+                showMessage("Member permission updated.");
+              } catch (error) { showMessage(error.message); }
+            });
+            const remove = document.createElement("button");
+            remove.type = "button"; remove.textContent = "Remove";
+            remove.addEventListener("click", async () => {
+              if (!confirm("Remove this member from the shared trip?")) return;
+              try { await api("/api/shared-trips/" + encodeURIComponent(tripId) + "/members/" + encodeURIComponent(member.user_id), { method: "DELETE" }); await loadSharedTripPeople(tripId, card, isOwner); }
+              catch (error) { showMessage(error.message); }
+            });
+            controls.append(select, remove); row.append(controls);
+          }
+          memberBox.append(row);
+        });
+      }
+      if (isOwner) {
+        const invites = await api("/api/shared-trips/" + encodeURIComponent(tripId) + "/invitations");
+        const inviteBox = card.querySelector("[data-invitations]");
+        inviteBox.innerHTML = invites.length ? "" : '<div class="roam-shared-meta">No invitations yet.</div>';
+        invites.forEach((invite) => {
+          const row = document.createElement("div");
+          row.className = "roam-shared-person";
+          const label = document.createElement("span");
+          label.textContent = invite.invited_email + " · " + invite.role + (invite.accepted_at ? " · accepted" : invite.revoked_at ? " · revoked" : new Date(invite.expires_at) < new Date() ? " · expired" : " · pending");
+          row.append(label);
+          if (!invite.accepted_at && !invite.revoked_at && new Date(invite.expires_at) > new Date()) {
+            const revoke = document.createElement("button");
+            revoke.type = "button"; revoke.textContent = "Revoke";
+            revoke.addEventListener("click", async () => {
+              try {
+                await api("/api/shared-trips/" + encodeURIComponent(tripId) + "/invitations/" + encodeURIComponent(invite.id) + "/revoke", { method: "POST" });
+                await loadSharedTripPeople(tripId, card, isOwner);
+              } catch (error) { showMessage(error.message); }
+            });
+            row.append(revoke);
+          }
+          inviteBox.append(row);
+        });
+      }
+    } catch (error) { showMessage(error.message || "Could not load trip members."); }
+  }
+
+  function subscribeSharedTrip(trip, card) {
+    if (!supabase || sharedChannels.has(trip.id)) return;
+    const channel = supabase.channel("shared-trip:" + trip.id, {
+      config: { private: true, presence: { key: session.user.id } }
+    });
+    channel.on("broadcast", { event: "trip-updated" }, async () => {
+      try {
+        const latest = await api("/api/shared-trips/" + encodeURIComponent(trip.id));
+        const editor = card.querySelector("[data-journey]");
+        if (editor && document.activeElement !== editor) editor.value = JSON.stringify(latest.journey || {}, null, 2);
+        const heading = card.querySelector("h3");
+        if (heading) heading.textContent = latest.title;
+        setSharedStatus("A collaborator updated this trip.");
+      } catch {}
+    });
+    channel.on("presence", { event: "sync" }, () => {
+      const state = channel.presenceState();
+      const count = Object.values(state).reduce((total, entries) => total + entries.length, 0);
+      const status = card.querySelector("[data-presence]");
+      if (status) status.textContent = count + " collaborator" + (count === 1 ? "" : "s") + " currently viewing · live updates";
+    });
+    channel.subscribe(async (status) => {
+      const node = card.querySelector("[data-presence]");
+      if (status === "SUBSCRIBED") {
+        try { await channel.track({ user_id: session.user.id, joined_at: new Date().toISOString() }); } catch {}
+        if (node) node.textContent = "Live collaboration connected.";
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        if (node) node.textContent = "Live updates unavailable. Use Refresh to check for changes.";
+      }
+    });
+    sharedChannels.set(trip.id, channel);
+  }
+
+  async function processPendingInvite() {
+    if (!pendingInviteToken || !session) return;
+    const token = pendingInviteToken;
+    pendingInviteToken = null;
+    try {
+      const result = await api("/api/shared-trip-invitations/accept", {
+        method: "POST", body: JSON.stringify({ token })
+      });
+      history.replaceState({}, "", location.pathname);
+      showMessage("Invitation accepted. The shared trip is now in your trips.");
+      await refreshSharedTrips();
+      setSharedStatus("Invitation accepted for shared trip " + result.trip_id + ".");
+    } catch (error) {
+      showMessage(error.message || "Could not accept this invitation. Sign in with the invited email address.");
+      pendingInviteToken = token;
+    }
+  }
+
+  function initSharedTrips() {
+    if (!session) return;
+    sharedStyles();
+    const panel = sharedTripsPanel();
+    if (!panel) return;
+    if (panel.dataset.initialized === "true") {
+      refreshSharedTrips();
+      processPendingInvite();
+      return;
+    }
+    panel.dataset.initialized = "true";
+    sharedJourneyOptions();
+    $("#roamCreateShared")?.addEventListener("click", async () => {
+      const source = selectedSharedJourney();
+      if (!source?.destination) { showMessage("Save a journey before creating a shared copy."); return; }
+      const button = $("#roamCreateShared");
+      button.disabled = true;
+      try {
+        await api("/api/shared-trips", {
+          method: "POST",
+          body: JSON.stringify({ title: source.title || source.destination, journey: source })
+        });
+        showMessage("Shared copy created. Your original saved journey remains private.");
+        await refreshSharedTrips();
+      } catch (error) { showMessage(error.message || "Could not create shared trip."); }
+      finally { button.disabled = false; }
+    });
+    $("#roamRefreshShared")?.addEventListener("click", refreshSharedTrips);
+    refreshSharedTrips();
+    processPendingInvite();
+  }
+
   async function init() {
     ensureAuthStyles();
     connectDeleteHandler();
@@ -367,14 +685,21 @@
         };
         setAccountButton();
         window.dispatchEvent(new Event("roam:auth-changed"));
-        if (session) await refreshJourneys();
+        if (session) {
+          await refreshJourneys();
+          initSharedTrips();
+        }
         supabase.auth.onAuthStateChange(async (_event, nextSession) => {
           session = nextSession;
           setAccountButton();
           window.dispatchEvent(new Event("roam:auth-changed"));
           if (session) {
             await refreshJourneys();
+            initSharedTrips();
           } else {
+            for (const channel of sharedChannels.values()) supabase.removeChannel(channel);
+            sharedChannels.clear();
+            $("#roamSharedTripsPanel")?.remove();
             localStorage.removeItem(STORAGE_KEY);
             if (typeof renderSaved === "function") renderSaved();
           }

@@ -208,3 +208,98 @@ def test_cloud_data_deletion_uses_atomic_user_scoped_rpc(monkeypatch):
     assert response.status_code == 204
     assert captured["method"] == "POST"
     assert captured["table"] == "rpc/delete_my_roam_data"
+
+def test_shared_trip_endpoints_require_authentication(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    assert client.get("/api/shared-trips").status_code == 401
+    assert client.post("/api/shared-trips", json={"title": "Trip", "journey": {"destination": "Paris"}}).status_code == 401
+    assert client.post("/api/shared-trip-invitations/accept", json={"token": "x" * 40}).status_code == 401
+
+
+def test_shared_trip_create_scopes_owner_to_verified_user(monkeypatch):
+    captured = {}
+    async def fake_auth(_authorization):
+        return "https://example.supabase.co", "publishable", "user-token", "11111111-1111-4111-8111-111111111111"
+    async def fake_db(base_url, api_key, token, method, **kwargs):
+        captured.update({"method": method, **kwargs})
+        return [{"id": "22222222-2222-4222-8222-222222222222", "owner_id": "11111111-1111-4111-8111-111111111111", "title": "Paris", "journey": {"destination": "Paris"}}]
+    monkeypatch.setattr(cloud, "_authenticated_user", fake_auth)
+    monkeypatch.setattr(cloud, "_db_request", fake_db)
+    response = client.post(
+        "/api/shared-trips",
+        headers={"Authorization": "Bearer user-token"},
+        json={"title": "Paris", "journey": {"destination": "Paris"}},
+    )
+    assert response.status_code == 201
+    assert captured["table"] == "shared_trips"
+    assert captured["payload"]["owner_id"] == "11111111-1111-4111-8111-111111111111"
+
+
+def test_shared_trip_update_rejects_empty_and_invalid_ids():
+    assert client.patch(
+        "/api/shared-trips/not-a-uuid",
+        headers={"Authorization": "Bearer token"},
+        json={"title": "Changed"},
+    ).status_code == 422
+    assert client.patch(
+        "/api/shared-trips/22222222-2222-4222-8222-222222222222",
+        headers={"Authorization": "Bearer token"},
+        json={},
+    ).status_code == 422
+
+
+def test_shared_trip_invitation_stores_only_token_hash(monkeypatch):
+    captured = {}
+    async def fake_auth(_authorization):
+        return "https://example.supabase.co", "publishable", "user-token", "11111111-1111-4111-8111-111111111111"
+    async def fake_db(base_url, api_key, token, method, **kwargs):
+        captured.update({"method": method, **kwargs})
+        return [{
+            "id": "33333333-3333-4333-8333-333333333333",
+            "trip_id": "22222222-2222-4222-8222-222222222222",
+            "invited_email": "friend@example.com",
+            "role": "editor",
+            "expires_at": "2026-12-20T00:00:00+00:00",
+        }]
+    monkeypatch.setattr(cloud, "_authenticated_user", fake_auth)
+    monkeypatch.setattr(cloud, "_db_request", fake_db)
+    response = client.post(
+        "/api/shared-trips/22222222-2222-4222-8222-222222222222/invitations",
+        headers={"Authorization": "Bearer user-token"},
+        json={"email": "Friend@Example.com", "role": "editor", "expires_in_days": 8},
+    )
+    assert response.status_code == 201
+    assert captured["table"] == "shared_trip_invitations"
+    assert captured["payload"]["invited_email"] == "friend@example.com"
+    assert len(captured["payload"]["token_hash"]) == 64
+    assert captured["payload"]["token_hash"] != response.json()["token"]
+    assert response.json()["token"] in response.json()["invite_url"]
+
+
+def test_shared_trip_invite_acceptance_hashes_token_for_rpc(monkeypatch):
+    captured = {}
+    async def fake_auth(_authorization):
+        return "https://example.supabase.co", "publishable", "user-token", "11111111-1111-4111-8111-111111111111"
+    async def fake_db(base_url, api_key, token, method, **kwargs):
+        captured.update({"method": method, **kwargs})
+        return "22222222-2222-4222-8222-222222222222"
+    monkeypatch.setattr(cloud, "_authenticated_user", fake_auth)
+    monkeypatch.setattr(cloud, "_db_request", fake_db)
+    response = client.post(
+        "/api/shared-trip-invitations/accept",
+        headers={"Authorization": "Bearer user-token"},
+        json={"token": "a" * 40},
+    )
+    assert response.status_code == 200
+    assert captured["table"] == "rpc/accept_shared_trip_invite"
+    assert captured["payload"]["p_token_hash"] == cloud.hashlib.sha256(("a" * 40).encode()).hexdigest()
+
+
+def test_shared_trip_rejects_oversized_journey_payload():
+    response = client.post(
+        "/api/shared-trips",
+        headers={"Authorization": "Bearer token"},
+        json={"title": "Too large", "journey": {"notes": "x" * 250_000}},
+    )
+    assert response.status_code == 422

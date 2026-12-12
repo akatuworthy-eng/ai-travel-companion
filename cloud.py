@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
@@ -332,6 +332,327 @@ async def delete_journey(
     if not rows:
         raise HTTPException(status_code=404, detail="Journey not found.")
     return None
+
+
+
+# Shared-trip collaboration API. All database calls use the caller's verified
+# Supabase JWT; database RLS remains the authorization boundary.
+class SharedTripCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=120)
+    journey: dict[str, Any]
+
+    @field_validator("journey")
+    @classmethod
+    def validate_journey(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError):
+            raise ValueError("Journey must be valid JSON.")
+        if not value or len(encoded.encode("utf-8")) > 240_000:
+            raise ValueError("Journey must be a non-empty object under 240 KB.")
+        return value
+
+
+class SharedTripUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    journey: dict[str, Any] | None = None
+
+    @field_validator("journey")
+    @classmethod
+    def validate_optional_journey(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return value
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError):
+            raise ValueError("Journey must be valid JSON.")
+        if not value or len(encoded.encode("utf-8")) > 240_000:
+            raise ValueError("Journey must be a non-empty object under 240 KB.")
+        return value
+
+
+class SharedTripInvitationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: str = Field(min_length=3, max_length=254)
+    role: str = Field(default="viewer", pattern="^(editor|viewer)$")
+    expires_in_days: int = Field(default=7, ge=1, le=30)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        import re
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
+            raise ValueError("Enter a valid email address.")
+        return normalized
+
+
+class SharedTripMemberRole(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str = Field(pattern="^(editor|viewer)$")
+
+
+class SharedTripInviteAccept(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=32, max_length=256)
+
+
+def _shared_uuid(value: str, label: str = "identifier") -> str:
+    try:
+        return str(UUID(value))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=422, detail=f"Invalid {label}.")
+
+
+def _shared_trip_fields() -> str:
+    return "id,owner_id,title,journey,created_at,updated_at"
+
+
+@router.get("/shared-trips")
+async def list_shared_trips(authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "GET",
+        params={"select": _shared_trip_fields(), "order": "updated_at.desc"},
+        table="shared_trips",
+    )
+    return rows if isinstance(rows, list) else []
+
+
+@router.post("/shared-trips", status_code=201)
+async def create_shared_trip(
+    payload: SharedTripCreate,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    base_url, api_key, token, user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "POST",
+        params={"select": _shared_trip_fields()},
+        payload={
+            "owner_id": user_id,
+            "title": payload.title,
+            "journey": payload.journey,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        },
+        prefer="return=representation",
+        table="shared_trips",
+    )
+    if not rows:
+        raise HTTPException(status_code=503, detail="Shared trip could not be created.")
+    return rows[0]
+
+
+@router.get("/shared-trips/{trip_id}")
+async def get_shared_trip(
+    trip_id: str,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    safe_id = _shared_uuid(trip_id, "shared trip identifier")
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "GET",
+        params={"id": f"eq.{safe_id}", "select": _shared_trip_fields(), "limit": "1"},
+        table="shared_trips",
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Shared trip not found.")
+    return rows[0]
+
+
+@router.patch("/shared-trips/{trip_id}")
+async def update_shared_trip(
+    trip_id: str,
+    payload: SharedTripUpdate,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    safe_id = _shared_uuid(trip_id, "shared trip identifier")
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes or any(value is None for value in changes.values()):
+        raise HTTPException(status_code=422, detail="Provide a non-empty title or journey update.")
+    changes["updated_at"] = datetime.now(timezone.utc).isoformat()
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "PATCH",
+        params={"id": f"eq.{safe_id}", "select": _shared_trip_fields()},
+        payload=changes,
+        prefer="return=representation",
+        table="shared_trips",
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Shared trip not found or you cannot edit it.")
+    return rows[0]
+
+
+@router.delete("/shared-trips/{trip_id}", status_code=204)
+async def delete_shared_trip(
+    trip_id: str,
+    authorization: str | None = Header(default=None),
+) -> None:
+    safe_id = _shared_uuid(trip_id, "shared trip identifier")
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "DELETE",
+        params={"id": f"eq.{safe_id}", "select": "id"},
+        prefer="return=representation",
+        table="shared_trips",
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Shared trip not found or you are not its owner.")
+    return None
+
+
+@router.get("/shared-trips/{trip_id}/members")
+async def list_shared_trip_members(
+    trip_id: str,
+    authorization: str | None = Header(default=None),
+) -> list[dict[str, Any]]:
+    safe_id = _shared_uuid(trip_id, "shared trip identifier")
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "GET",
+        params={"trip_id": f"eq.{safe_id}", "select": "trip_id,user_id,role,joined_at", "order": "joined_at.asc"},
+        table="shared_trip_members",
+    )
+    return rows if isinstance(rows, list) else []
+
+
+@router.patch("/shared-trips/{trip_id}/members/{member_user_id}")
+async def update_shared_trip_member(
+    trip_id: str,
+    member_user_id: str,
+    payload: SharedTripMemberRole,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    safe_trip_id = _shared_uuid(trip_id, "shared trip identifier")
+    safe_user_id = _shared_uuid(member_user_id, "member identifier")
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "PATCH",
+        params={"trip_id": f"eq.{safe_trip_id}", "user_id": f"eq.{safe_user_id}", "select": "trip_id,user_id,role,joined_at"},
+        payload={"role": payload.role},
+        prefer="return=representation",
+        table="shared_trip_members",
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Member not found or you cannot change their role.")
+    return rows[0]
+
+
+@router.delete("/shared-trips/{trip_id}/members/{member_user_id}", status_code=204)
+async def remove_shared_trip_member(
+    trip_id: str,
+    member_user_id: str,
+    authorization: str | None = Header(default=None),
+) -> None:
+    safe_trip_id = _shared_uuid(trip_id, "shared trip identifier")
+    safe_user_id = _shared_uuid(member_user_id, "member identifier")
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "DELETE",
+        params={"trip_id": f"eq.{safe_trip_id}", "user_id": f"eq.{safe_user_id}", "select": "user_id"},
+        prefer="return=representation",
+        table="shared_trip_members",
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Member not found or you cannot remove them.")
+    return None
+
+
+@router.post("/shared-trips/{trip_id}/invitations", status_code=201)
+async def create_shared_trip_invitation(
+    trip_id: str,
+    payload: SharedTripInvitationCreate,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    import secrets
+
+    safe_id = _shared_uuid(trip_id, "shared trip identifier")
+    base_url, api_key, token, user_id = await _authenticated_user(authorization)
+    raw_token = secrets.token_urlsafe(36)
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    created_at = datetime.now(timezone.utc)
+    expires_at = created_at + timedelta(days=payload.expires_in_days)
+    rows = await _db_request(
+        base_url, api_key, token, "POST",
+        params={"select": "id,trip_id,invited_email,role,expires_at,created_at"},
+        payload={
+            "trip_id": safe_id,
+            "created_by": user_id,
+            "invited_email": payload.email,
+            "role": payload.role,
+            "token_hash": token_hash,
+            "expires_at": expires_at.isoformat(),
+        },
+        prefer="return=representation",
+        table="shared_trip_invitations",
+    )
+    if not rows:
+        raise HTTPException(status_code=503, detail="Invitation could not be created.")
+    origin = os.getenv("ROAM_PUBLIC_URL", "").strip().rstrip("/")
+    invite_url = f"{origin}/trips?invite={raw_token}" if origin else f"/trips?invite={raw_token}"
+    # The raw token is returned exactly once; only its SHA-256 digest is stored.
+    return {**rows[0], "invite_url": invite_url, "token": raw_token}
+
+
+@router.get("/shared-trips/{trip_id}/invitations")
+async def list_shared_trip_invitations(
+    trip_id: str,
+    authorization: str | None = Header(default=None),
+) -> list[dict[str, Any]]:
+    safe_id = _shared_uuid(trip_id, "shared trip identifier")
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "GET",
+        params={"trip_id": f"eq.{safe_id}", "select": "id,trip_id,invited_email,role,expires_at,accepted_at,revoked_at,created_at", "order": "created_at.desc"},
+        table="shared_trip_invitations",
+    )
+    return rows if isinstance(rows, list) else []
+
+
+@router.post("/shared-trip-invitations/accept")
+async def accept_shared_trip_invitation(
+    payload: SharedTripInviteAccept,
+    authorization: str | None = Header(default=None),
+) -> dict[str, str]:
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    result = await _db_request(
+        base_url, api_key, token, "POST",
+        payload={"p_token_hash": token_hash},
+        table="rpc/accept_shared_trip_invite",
+    )
+    if isinstance(result, str):
+        trip_id = result
+    elif isinstance(result, list) and result:
+        trip_id = result[0]
+    else:
+        trip_id = result
+    if not trip_id:
+        raise HTTPException(status_code=404, detail="Invitation is invalid, expired, revoked, or already used.")
+    return {"trip_id": str(trip_id)}
+
+
+@router.post("/shared-trips/{trip_id}/invitations/{invitation_id}/revoke")
+async def revoke_shared_trip_invitation(
+    trip_id: str,
+    invitation_id: str,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    safe_trip_id = _shared_uuid(trip_id, "shared trip identifier")
+    safe_invite_id = _shared_uuid(invitation_id, "invitation identifier")
+    base_url, api_key, token, _user_id = await _authenticated_user(authorization)
+    rows = await _db_request(
+        base_url, api_key, token, "PATCH",
+        params={"id": f"eq.{safe_invite_id}", "trip_id": f"eq.{safe_trip_id}", "select": "id,trip_id,revoked_at"},
+        payload={"revoked_at": datetime.now(timezone.utc).isoformat()},
+        prefer="return=representation",
+        table="shared_trip_invitations",
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Invitation not found or you cannot revoke it.")
+    return rows[0]
 
 
 def _format_maneuver_instruction(maneuver: dict[str, Any], street_name: str = "") -> str:
