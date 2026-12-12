@@ -21,6 +21,29 @@ create table if not exists public.shared_trips (
 create index if not exists shared_trips_owner_updated_idx
     on public.shared_trips (owner_id, updated_at desc);
 
+-- Ownership is immutable; transfer must be a separate, audited workflow.
+create or replace function private.prevent_shared_trip_owner_change()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $
+begin
+    if new.owner_id is distinct from old.owner_id then
+        raise exception 'Shared-trip ownership cannot be changed by this operation.'
+            using errcode = '42501';
+    end if;
+    return new;
+end;
+$;
+
+revoke all on function private.prevent_shared_trip_owner_change() from public, anon, authenticated;
+
+drop trigger if exists prevent_shared_trip_owner_change on public.shared_trips;
+create trigger prevent_shared_trip_owner_change
+    before update of owner_id on public.shared_trips
+    for each row execute function private.prevent_shared_trip_owner_change();
+
 create table if not exists public.shared_trip_members (
     trip_id uuid not null references public.shared_trips (id) on delete cascade,
     user_id uuid not null references auth.users (id) on delete cascade,
@@ -263,10 +286,26 @@ create policy "Shared trip members can receive private trip events"
     on realtime.messages for select to authenticated
     using (
         extension in ('broadcast', 'presence')
+        and case
+            when (select realtime.topic()) ~ '^shared-trip:[0-9a-fA-F-]{36}
+    );
+
+drop policy if exists "Shared trip members can send private trip events" on realtime.messages;
+create policy "Shared trip members can send private trip events"
+    on realtime.messages for insert to authenticated
+    with check (
+        extension in ('broadcast', 'presence')
         and (select private.is_shared_trip_member(
             nullif(split_part((select realtime.topic()), ':', 2), '')::uuid
         ))
         and split_part((select realtime.topic()), ':', 1) = 'shared-trip'
+    );
+
+            then (select private.is_shared_trip_member(
+                split_part((select realtime.topic()), ':', 2)::uuid
+            ))
+            else false
+        end
     );
 
 drop policy if exists "Shared trip members can send private trip events" on realtime.messages;
