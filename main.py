@@ -58,7 +58,7 @@ async def add_security_headers(request, call_next):
     response.headers.setdefault("Cross-Origin-Resource-Policy", "same-site")
     if request.url.scheme == "https":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if request.url.path.startswith(("/api/auth/", "/api/journeys", "/api/travel-data", "/api/cloud/config")):
+    if request.url.path.startswith(("/api/auth/", "/api/journeys", "/api/travel-data", "/api/account-data", "/api/cloud/config")):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
     return response
