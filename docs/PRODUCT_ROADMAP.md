@@ -8,7 +8,9 @@ This document separates shipped behaviour from work that still requires infrastr
 - The app shell now has a web-app manifest and a root-scoped service worker.
 - Offline caching is limited to the app shell and public destination/place/weather GET responses. Authenticated journey endpoints and map tiles are not cached.
 - Accessibility metadata is shown only when the place provider supplies it; missing values are labelled as unavailable.
-- Remaining: full browser-based mobile/desktop regression, screen-reader review, performance profiling and end-to-end provider tests.
+- Added an install icon and manifest, request IDs, request timing logs, security response headers and no-store policies for private cloud responses.
+- CI checks every static JavaScript file and runs the Python API suite.
+- Remaining: full browser-based mobile/desktop regression, screen-reader review, performance profiling, provider end-to-end tests and a distributed rate-limit/monitoring service.
 
 ## Phase 2 — Destination intelligence
 - Destination geocoding and nearby-place discovery use the configured location provider.
@@ -21,7 +23,8 @@ This document separates shipped behaviour from work that still requires infrastr
 - Itinerary generation, multi-day stop organisation and route planning are available.
 - Route modes include driving, walking and cycling; estimates are not live traffic.
 - A day-by-day overview is added to the travel studio.
-- Remaining: scheduled time blocks, conflict detection, realistic transfer buffers and a route re-optimisation review.
+- Added per-stop start/end time fields, same-day overlap detection and a 30-minute suggested transfer buffer.
+- Remaining: map-aware transfer-time estimation, route-aware schedule re-optimisation and calendar integration.
 
 ## Phase 4 — Personal travel experience
 - Device-local travel journal, packing checklist, travel document checklist, reminders and currency conversion are added.
@@ -29,13 +32,18 @@ This document separates shipped behaviour from work that still requires infrastr
 - The offline shell supports cached pages and previously saved browser data.
 - Currency values are indicative reference rates, not transaction quotes.
 - Reminders are local and are not guaranteed while the app is closed.
-- Remaining: cloud-synced notes/preferences, richer trip memories and validated offline trip bundles. Do not store identity document scans or payment details in the local checklist.
+- Added local JSON backup export/import for the active trip, journal and checklists.
+- Reminders can have a due time and notify while the app is open; browser notifications are used only if permission has already been granted.
+- Added authenticated cloud sync APIs for journal, checklists, reminders and preferences, plus a migration with per-user row-level security.
+- Remaining: actual cloud sync activation requires the dedicated Roam Supabase project and migration 002. Offline map tiles and provider responses are still not bundled. Do not store identity document scans or payment details in the local checklist.
 
 ## Phase 5 — Connected travel platform
 - Existing code contains Supabase Auth and saved-journey API integration behind server configuration.
-- Cloud sync is not active until a dedicated Roam Supabase project is configured and the existing migration is applied.
-- Collaborative editing, invitations, realtime presence, notifications and live booking integrations are not yet implemented.
-- No unrelated Supabase project should be reused. A new project may incur charges and requires an explicit cost review before creation.
+- Cloud journey and personal travel-data sync APIs are implemented. Apply migrations `001_saved_journeys.sql` and `002_user_travel_data.sql` in a dedicated Roam Supabase project, then configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Render to activate them.
+- Added authenticated cloud data export and deletion endpoints. Deletion removes cloud journeys and synced personal travel data, not the Supabase login or device-local data.
+- Collaborative editing, invitations and realtime presence remain unimplemented; they require a live dedicated project, tested membership/RLS policies and a defined invitation delivery channel.
+- Live booking integrations remain external search links; no booking or payment provider has been connected.
+- No unrelated Supabase project was reused. A new project may incur charges and requires an explicit cost review and organization selection before creation.
 
 ## Phase 6 — Production hardening
 - Existing automated API tests and GitHub Actions provide a baseline.
