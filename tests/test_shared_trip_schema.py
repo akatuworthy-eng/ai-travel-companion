@@ -33,4 +33,6 @@ def test_shared_trip_migration_protects_data_and_private_realtime_channels():
     assert "owners and editors can update shared trips" in sql.lower()
     assert "shared-trip:" in sql
     assert "extension in ('broadcast', 'presence')" in sql
-    assert "prevent_shared_trip_owner_change" in sql
+    assert "grant update (title, journey, updated_at) on public.shared_trips to authenticated" in sql
+    assert "grant update (role) on public.shared_trip_members to authenticated" in sql
+    assert "grant update (revoked_at) on public.shared_trip_invitations to authenticated" in sql
