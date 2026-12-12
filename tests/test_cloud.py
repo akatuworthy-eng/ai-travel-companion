@@ -130,3 +130,62 @@ def test_cloud_static_asset_is_served():
     assert response.status_code == 200
     assert "signInWithPassword" in response.text
     assert "Build a road route" in response.text
+
+
+def test_travel_data_endpoints_require_a_valid_session(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    assert client.get("/api/travel-data").status_code == 401
+    assert client.put("/api/travel-data", json={"data": {"journal": []}}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"data": {"unknown": []}},
+        {"data": {"journal": "not-a-list"}},
+        {"data": {"journal": [{"text": "x" * 61000}]}},
+    ],
+)
+def test_travel_data_rejects_unsupported_or_oversized_payloads(payload):
+    response = client.put("/api/travel-data", json=payload)
+    assert response.status_code == 422
+
+
+def test_cloud_data_export_and_deletion_require_authentication(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    assert client.get("/api/account-data/export").status_code == 401
+    assert client.delete("/api/account-data").status_code == 401
+
+
+def test_travel_data_upsert_is_scoped_to_verified_user(monkeypatch):
+    captured = {}
+
+    async def fake_auth(_authorization):
+        return "https://example.supabase.co", "publishable", "user-token", "11111111-1111-4111-8111-111111111111"
+
+    async def fake_db(base_url, api_key, token, method, **kwargs):
+        captured.update({"base_url": base_url, "api_key": api_key, "token": token, "method": method, **kwargs})
+        return [{"data": {"journal": []}, "updated_at": "2026-12-12T00:00:00Z"}]
+
+    monkeypatch.setattr(cloud, "_authenticated_user", fake_auth)
+    monkeypatch.setattr(cloud, "_db_request", fake_db)
+    response = client.put(
+        "/api/travel-data",
+        headers={"Authorization": "Bearer user-token"},
+        json={"data": {"journal": [], "packing": [], "documents": [], "reminders": [], "preferences": {}}},
+    )
+    assert response.status_code == 200
+    assert captured["table"] == "user_travel_data"
+    assert captured["method"] == "POST"
+    assert captured["payload"]["user_id"] == "11111111-1111-4111-8111-111111111111"
+    assert captured["prefer"] == "resolution=merge-duplicates,return=representation"
+
+
+def test_cloud_script_offers_data_export_and_delete_controls():
+    response = client.get("/static/cloud.js")
+    assert response.status_code == 200
+    assert "/api/account-data/export" in response.text
+    assert "/api/account-data" in response.text
+    assert "does not delete your login" in response.text

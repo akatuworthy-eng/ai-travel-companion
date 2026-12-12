@@ -7,6 +7,7 @@ import logging
 import os
 import random
 import time
+import uuid
 from typing import Literal
 from urllib.parse import quote
 
@@ -35,6 +36,34 @@ app = FastAPI(
     description="Discover real places, save journeys to your account, and plan road routes.",
     version=APP_VERSION,
 )
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    started = time.perf_counter()
+    request_id = uuid.uuid4().hex[:16]
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "http_request method=%s path=%s status=%s duration_ms=%s request_id=%s",
+        request.method,
+        request.url.path,
+        response.status_code,
+        round((time.perf_counter() - started) * 1000),
+        request_id,
+    )
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-site")
+    if request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if request.url.path.startswith(("/api/auth/", "/api/journeys", "/api/travel-data", "/api/account-data", "/api/cloud/config")):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
 app.include_router(providers_router)
 if os.getenv('GEOAPIFY_API_KEY', '').strip():
     app.include_router(geo_router)
@@ -233,7 +262,7 @@ def _render_roam_page(page: str) -> str:
         tile_url = '/api/tiles/{z}/{x}/{y}.png'
     html = FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url))
     html = html.replace('<body><div class="app">', f'<body data-page="{page}"><div class="app">')
-    html = html.replace('</head>', '<link rel="manifest" href="/static/manifest.webmanifest"><link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"><link rel="stylesheet" href="/static/multipage.css?v=1"><link rel="stylesheet" href="/static/product-suite.css?v=1"><link rel="stylesheet" href="/static/destination-guide.css?v=1"></head>')
+    html = html.replace('</head>', '<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/roam-icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"><link rel="stylesheet" href="/static/multipage.css?v=1"><link rel="stylesheet" href="/static/product-suite.css?v=1"><link rel="stylesheet" href="/static/destination-guide.css?v=1"></head>')
     return html.replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/route-planner.js?v=1" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script><script src="/static/multipage.js?v=1" defer></script><script src="/static/product-suite.js?v=1" defer></script><script src="/static/destination-guide.js?v=1" defer></script></body>')
 
 
@@ -270,6 +299,21 @@ async def profile_page() -> str:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "version": APP_VERSION}
+
+
+@app.get("/health/ready")
+async def readiness() -> dict[str, Any]:
+    """Report application readiness and optional integration configuration."""
+    return {
+        "status": "ready",
+        "version": APP_VERSION,
+        "integrations": {
+            "geoapify": bool(os.getenv("GEOAPIFY_API_KEY", "").strip()),
+            "groq": bool((os.getenv("GROQ_API_KEY") or os.getenv("GROQ_API_JEY") or "").strip()),
+            "supabase": bool(os.getenv("SUPABASE_URL", "").strip() and (os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or "").strip()),
+        },
+        "note": "Configured credentials do not prove that external providers are reachable or that credentials are valid.",
+    }
 
 
 @app.get("/api/destinations")
