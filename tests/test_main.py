@@ -152,8 +152,9 @@ def test_service_worker_is_available_with_root_scope():
     response = client.get("/service-worker.js")
     assert response.status_code == 200
     assert response.headers.get("service-worker-allowed") == "/"
-    assert "roam-shell-v2" in response.text
+    assert "roam-shell-v3" in response.text
     assert "publicCacheable" in response.text
+    assert "/static/destination-guide.js?v=1" in response.text
     assert "'/api/journeys'" not in response.text
 
 
@@ -203,3 +204,9 @@ def test_readiness_reports_integrations_without_exposing_credentials(monkeypatch
     assert body["integrations"]["groq"] is True
     assert body["integrations"]["supabase"] is False
     assert "test-secret" not in response.text
+
+
+def test_request_id_is_returned_for_support_diagnostics():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert len(response.headers["x-request-id"]) == 16
