@@ -26,4 +26,9 @@ create policy "Users can update their own travel data"
     using ((select auth.uid()) = user_id)
     with check ((select auth.uid()) = user_id);
 
-grant select, insert, update on public.user_travel_data to authenticated;
+drop policy if exists "Users can delete their own travel data" on public.user_travel_data;
+create policy "Users can delete their own travel data"
+    on public.user_travel_data for delete to authenticated
+    using ((select auth.uid()) = user_id);
+
+grant select, insert, update, delete on public.user_travel_data to authenticated;
