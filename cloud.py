@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
@@ -383,7 +383,8 @@ class SharedTripInvitationCreate(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized.count("@") != 1 or any(ch.isspace() for ch in normalized):
+        import re
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
             raise ValueError("Enter a valid email address.")
         return normalized
 
@@ -468,8 +469,8 @@ async def update_shared_trip(
 ) -> dict[str, Any]:
     safe_id = _shared_uuid(trip_id, "shared trip identifier")
     changes = payload.model_dump(exclude_unset=True)
-    if not changes:
-        raise HTTPException(status_code=422, detail="Provide a title or journey update.")
+    if not changes or any(value is None for value in changes.values()):
+        raise HTTPException(status_code=422, detail="Provide a non-empty title or journey update.")
     changes["updated_at"] = datetime.now(timezone.utc).isoformat()
     base_url, api_key, token, _user_id = await _authenticated_user(authorization)
     rows = await _db_request(
@@ -572,7 +573,7 @@ async def create_shared_trip_invitation(
     raw_token = secrets.token_urlsafe(36)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     created_at = datetime.now(timezone.utc)
-    expires_at = created_at + __import__("datetime").timedelta(days=payload.expires_in_days)
+    expires_at = created_at + timedelta(days=payload.expires_in_days)
     rows = await _db_request(
         base_url, api_key, token, "POST",
         params={"select": "id,trip_id,invited_email,role,expires_at,created_at"},
