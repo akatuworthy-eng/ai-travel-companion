@@ -150,3 +150,10 @@ def test_travel_data_endpoints_require_a_valid_session(monkeypatch):
 def test_travel_data_rejects_unsupported_or_oversized_payloads(payload):
     response = client.put("/api/travel-data", json=payload)
     assert response.status_code == 422
+
+
+def test_cloud_data_export_and_deletion_require_authentication(monkeypatch):
+    monkeypatch.setattr(cloud, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(cloud, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    assert client.get("/api/account-data/export").status_code == 401
+    assert client.delete("/api/account-data").status_code == 401
