@@ -20,6 +20,7 @@ from rate_limit import consume_distributed_limit, rate_limit_policy, request_sub
 from providers import router as providers_router, geo_router, ai_router
 from cloud import router as cloud_router
 from features import router as features_router
+from travel import router as travel_router
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -157,6 +158,7 @@ if (os.getenv('GROQ_API_KEY') or os.getenv('GROQ_API_JEY') or '').strip():
     app.include_router(ai_router)
 app.include_router(cloud_router)
 app.include_router(features_router)
+app.include_router(travel_router)
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 
 
@@ -348,8 +350,8 @@ def _render_roam_page(page: str) -> str:
         tile_url = '/api/tiles/{z}/{x}/{y}.png'
     html = FORM_HTML.replace('__ROAM_TILE_URL__', json.dumps(tile_url))
     html = html.replace('<body><div class="app">', f'<body data-page="{page}"><div class="app">')
-    html = html.replace('</head>', '<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/roam-icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"><link rel="stylesheet" href="/static/multipage.css?v=1"><link rel="stylesheet" href="/static/product-suite.css?v=1"><link rel="stylesheet" href="/static/destination-guide.css?v=1"></head>')
-    return html.replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/route-planner.js?v=1" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script><script src="/static/multipage.js?v=1" defer></script><script src="/static/product-suite.js?v=1" defer></script><script src="/static/destination-guide.js?v=1" defer></script></body>')
+    html = html.replace('</head>', '<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/roam-icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/roam.css?v=1"><link rel="stylesheet" href="/static/roam-next.css?v=1"><link rel="stylesheet" href="/static/route-planner.css?v=1"><link rel="stylesheet" href="/static/multipage.css?v=1"><link rel="stylesheet" href="/static/product-suite.css?v=1"><link rel="stylesheet" href="/static/destination-guide.css?v=1"><link rel="stylesheet" href="/static/map-experience.css?v=1"></head>')
+    return html.replace('</body>', '<script src="/static/cloud.js" defer></script><script src="/static/atlas.js" defer></script><script src="/static/route-planner.js?v=1" defer></script><script src="/static/roam.js?v=1" defer></script><script src="/static/roam-next.js?v=1" defer></script><script src="/static/multipage.js?v=1" defer></script><script src="/static/product-suite.js?v=1" defer></script><script src="/static/destination-guide.js?v=1" defer></script><script src="/static/map-experience.js?v=1" defer></script></body>')
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
