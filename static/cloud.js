@@ -423,6 +423,13 @@
     return journeys.find((journey) => String(journey.id || "") === $("#roamSharedSource")?.value) || null;
   }
 
+  async function clearSharedChannels() {
+    const channels = [...sharedChannels.values()];
+    sharedChannels.clear();
+    if (!supabase || !channels.length) return;
+    await Promise.allSettled(channels.map((channel) => supabase.removeChannel(channel)));
+  }
+
   async function refreshSharedTrips() {
     if (!session) return;
     const list = $("#roamSharedList");
@@ -430,6 +437,10 @@
     setSharedStatus("Loading your shared trips…");
     try {
       const trips = await api("/api/shared-trips");
+      // Cards are rebuilt below, so remove their old subscriptions first.
+      // Otherwise callbacks keep references to detached cards and the new
+      // cards never receive a Realtime listener.
+      await clearSharedChannels();
       list.innerHTML = "";
       if (!trips.length) {
         list.innerHTML = '<div class="roam-shared-empty">No shared trips yet. Choose one of your saved journeys above to create a shared copy. Your original private journey will not be changed.</div>';
@@ -714,8 +725,7 @@
             await refreshJourneys();
             initSharedTrips();
           } else {
-            for (const channel of sharedChannels.values()) supabase.removeChannel(channel);
-            sharedChannels.clear();
+            await clearSharedChannels();
             $("#roamSharedTripsPanel")?.remove();
             localStorage.removeItem(STORAGE_KEY);
             if (typeof renderSaved === "function") renderSaved();
