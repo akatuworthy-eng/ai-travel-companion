@@ -74,7 +74,7 @@ async def consume_distributed_limit(
 
     subject_hash = hashlib.sha256(subject.encode("utf-8")).hexdigest()
     message = f"{bucket}:{subject_hash}:{limit}:{window_seconds}"
-    signature = hmac.new(secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+    signature = hmac.new(bytes.fromhex(secret), message.encode("utf-8"), hashlib.sha256).hexdigest()
     payload = {
         "p_bucket": bucket,
         "p_subject_hash": subject_hash,
