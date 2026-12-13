@@ -11,7 +11,7 @@ function mapControls(){
  function setStyle(style){
   if(!['positron','osm-bright','dark-matter'].includes(style))return;
   const proxy=String(window.ROAM_TILE_URL||'').startsWith('/api/tiles/');
-  const url=proxy?'/api/tiles/{z}/{x}/{y}.png?style='+style:(style==='dark-matter'?'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png':'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png');
+  const url=proxy?'/api/tiles/{z}/{x}/{y}.png?style='+style:(style==='dark-matter'?'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png':(style==='positron'?'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png':'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'));
   map.eachLayer(layer=>{if(layer instanceof L.TileLayer)map.removeLayer(layer)});
   L.tileLayer(url,{subdomains:'abcd',maxZoom:20,keepBuffer:3,updateWhenIdle:true,attribution:proxy?attribution:'© OpenStreetMap contributors · © CARTO'}).addTo(map);
   window.roamCurrentMapStyle=style;
