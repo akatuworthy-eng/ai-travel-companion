@@ -1,0 +1,110 @@
+# Roam production-readiness runbook
+
+This document separates implemented controls from operational work that still needs external configuration or a real device/account test.
+
+## 1. Distributed rate limiting
+
+Implemented in `rate_limit.py` and `migrations/004_distributed_rate_limits.sql`.
+
+- AI generation: 10 requests per client IP per 60 seconds.
+- Destination discovery, place search, routing and weather: 90 requests per client IP per 60 seconds.
+- Map tiles: 240 requests per client IP per 60 seconds.
+- Authenticated account and shared-trip APIs: 120 requests per client IP per 60 seconds.
+- Counters live in Supabase Postgres, so they are shared across app instances.
+- The server signs RPC requests with `ROAM_RATE_LIMIT_SECRET`; only a hash of the client IP is stored.
+- When the limiter's database call fails, the app currently fails open to preserve service availability and logs a warning. Responses carry `X-RateLimit-Degraded: true` in this condition.
+
+The secret is configured separately in the Supabase private schema and Render. Do not rotate or replace one side without updating the other in a coordinated change. Do not place the secret in browser code, GitHub, tickets or chat.
+
+Verification performed: the database RPC was called twice for a test bucket; the first request was allowed and the second was denied at the configured limit. The FastAPI middleware still needs its CI and deployed HTTP verification before this is considered fully validated.
+
+## 2. Monitoring and alerting
+
+Implemented:
+- Request IDs and Cloudflare `CF-Ray` IDs are included in structured application logs.
+- Render provides service logs and service metrics for request volume, latency, CPU and memory.
+- Optional Sentry initialization is wired through `SENTRY_DSN`; PII collection is disabled and tracing defaults to off.
+
+Still needed:
+1. Create/configure an error-monitoring project and set `SENTRY_DSN` in Render.
+2. Trigger a controlled test exception in a non-production environment and confirm it appears in the monitoring dashboard.
+3. Configure alert thresholds for elevated 5xx rates, repeated startup failures, sustained high latency, and provider failures.
+4. Verify who receives alerts and how they are acknowledged.
+
+No Sentry account or external alert destination has been configured by this repository change. Render log/metric visibility is not the same as configured alert delivery.
+
+## 3. Database backup and restoration
+
+The current Supabase project is on the Free plan. Supabase documents that Free projects do not include automatic database backups; daily backups are included on Pro and higher plans. No paid plan or PITR add-on has been enabled.
+
+For a manual logical backup, use the Supabase CLI's `supabase db dump` command from a trusted local machine. Store the resulting files encrypted and outside the Git repository. Keep database credentials in local environment variables or a password manager; never paste the database connection string into chat or commit it.
+
+Important scope limitation: the CLI dump excludes Supabase-managed schemas such as Auth and Storage. A dump of application tables alone is therefore not a complete disaster-recovery backup for user accounts or uploaded Storage objects. A full recovery plan must also account for Auth identities, Storage objects, project configuration, and the encryption key used by Roam's rate limiter.
+
+Before any restoration:
+1. Create or identify a separate, disposable staging Supabase project.
+2. Confirm its migrations and required extensions are installed.
+3. Confirm the backup includes the app data needed for the test and that matching Auth identities exist in the target.
+4. Restore only into that staging project; never test restore against production.
+5. Verify row counts, RLS policies, permissions, shared-trip membership, and sign-in.
+6. Record the backup timestamp, restore duration, missing items and outcome.
+
+A real restore drill has not yet been run. The current project does not have automated backups on its Free plan. Do not upgrade or enable PITR without reviewing the cost first.
+
+References:
+- [Supabase database backups](https://supabase.com/docs/guides/platform/backups)
+- [Supabase CLI database dump](https://supabase.com/docs/reference/cli/supabase-db-dump)
+- [Supabase backup and restore](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
+
+## 4. Flight and hotel search / booking
+
+The app currently offers external flight and hotel research links only. It does not confirm live inventory, prices, reservations or payments.
+
+Provider integration is blocked on selecting an eligible provider account and obtaining credentials/production access. Amadeus' former Self-Service portal was decommissioned in July 2026; its current Enterprise APIs require access approval. Amadeus also states that issuing flight tickets in production requires the applicable market/legal requirements and an airline consolidator. Hotel booking flows can transmit payment details and introduce PCI DSS responsibilities.
+
+Safe next scope:
+- Add read-only live search only after an approved provider account and test credentials are available.
+- Keep booking/payment on the provider's secure checkout until legal, support, cancellation/refund and payment-compliance requirements are reviewed.
+- Do not store card data in Roam.
+- Production booking activation requires an adult account owner/guardian to review provider contracts and payment responsibilities.
+
+References:
+- [Amadeus Enterprise Hotel APIs](https://developers.amadeus.com/enterprise/category/hotel/api/search-and-shopping)
+- [Amadeus API FAQ: production booking and ticketing](https://admin.developers.amadeus.com/self-service/apis-docs/guides/developer-guides/faq/)
+- [Duffel flight offers](https://duffel.com/docs/api/offers)
+
+## 5. Two-account shared-trip verification
+
+The shared-trip API and workspace are deployed, but two-account end-to-end testing is still outstanding.
+
+Use two controlled test accounts with separate email addresses:
+1. Account A creates a shared trip and invites Account B as a viewer.
+2. Account B signs in with the invited email and accepts the link.
+3. Confirm B can read the shared trip but cannot update or delete it.
+4. A changes B to editor; confirm B can update the itinerary.
+5. A revokes a pending invitation and confirm the old link no longer works.
+6. Confirm an unrelated account cannot read the trip or subscribe to its private Realtime topic.
+7. Confirm a private personal journey is never exposed through the shared-trip API.
+
+Realtime must be configured to reject public channels. Do not claim collaborative presence is verified until these tests pass against separate signed-in accounts.
+
+## 6. Physical-device visual QA
+
+No physical-device QA has been performed from this development environment. Test the production URL on:
+- Android phone at narrow width (approximately 360 CSS px).
+- Android phone at a common width (approximately 390–430 CSS px).
+- Tablet portrait and landscape.
+- Desktop browser.
+
+For each device, check sign-up/sign-in, Explore map rendering and tile attribution, itinerary editing, shared-trip creation, invitation acceptance, role restrictions, presence reconnect, offline/PWA shell, keyboard focus, text scaling, and reduced-motion behavior. Record screenshots and any failing steps before marking the release verified.
+
+## 7. Current release gate
+
+A production-ready sign-off requires all of the following:
+- Rate-limit middleware CI and deployed 429 smoke test pass.
+- Two-account RLS and invitation tests pass.
+- Private Realtime channel settings and unauthorized subscription test pass.
+- Monitoring event and alert delivery are verified.
+- Encrypted backup procedure is configured and a restore drill succeeds in a separate staging project.
+- Flight/hotel provider access and the intended booking scope are approved.
+- Physical-device QA has no release-blocking defects.
