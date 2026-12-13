@@ -7,7 +7,7 @@ function mapControls(){
  const box=document.createElement('div');box.className='roam-map-controls';
  box.innerHTML='<label for="roamMapStyle">MAP</label><select id="roamMapStyle" aria-label="Map style"><option value="positron">Clean</option><option value="osm-bright">Detailed</option><option value="dark-matter">Night</option></select><button type="button" data-map-action="fit">Fit places</button><button type="button" data-map-action="home">Destination</button>';
  stage.append(box);
- const attribution='Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>';
+ const attribution='Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © OpenMapTiles · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>';
  function setStyle(style){
   if(!['positron','osm-bright','dark-matter'].includes(style))return;
   const proxy=String(window.ROAM_TILE_URL||'').startsWith('/api/tiles/');
