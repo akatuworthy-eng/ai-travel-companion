@@ -24,6 +24,8 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 load_dotenv()
+logger = logging.getLogger("ai_travel_companion")
+APP_VERSION = "3.3.0"
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 if SENTRY_DSN:
     import sentry_sdk
@@ -35,8 +37,6 @@ if SENTRY_DSN:
         traces_sample_rate=max(0.0, min(1.0, float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0")))),
         send_default_pii=False,
     )
-logger = logging.getLogger("ai_travel_companion")
-APP_VERSION = "3.2.0"
 AI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 AI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
 OSM_USER_AGENT = "AITravelCompanion/2.0 (https://github.com/akatuworthy-eng/ai-travel-companion)"
