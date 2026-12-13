@@ -14,8 +14,9 @@ from urllib.parse import quote
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from rate_limit import consume_distributed_limit, rate_limit_policy, request_subject, RateLimitUnavailable
 from providers import router as providers_router, geo_router, ai_router
 from cloud import router as cloud_router
 from features import router as features_router
@@ -23,6 +24,17 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 load_dotenv()
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+if SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=os.getenv("SENTRY_ENVIRONMENT", "production"),
+        release=os.getenv("RENDER_GIT_COMMIT") or APP_VERSION,
+        traces_sample_rate=max(0.0, min(1.0, float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0")))),
+        send_default_pii=False,
+    )
 logger = logging.getLogger("ai_travel_companion")
 APP_VERSION = "3.2.0"
 AI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
@@ -40,16 +52,79 @@ app = FastAPI(
 @app.middleware("http")
 async def add_security_headers(request, call_next):
     started = time.perf_counter()
-    request_id = uuid.uuid4().hex[:16]
-    response = await call_next(request)
+    request_id = request.headers.get("rndr-id") or uuid.uuid4().hex[:16]
+    cf_ray = request.headers.get("cf-ray", "")[:80]
+    request.state.request_id = request_id
+    rate_headers = {}
+    rate_degraded = False
+    policy = rate_limit_policy(request.url.path)
+
+    try:
+        if policy:
+            bucket, limit, window_seconds = policy
+            subject = request_subject(
+                request.headers,
+                request.client.host if request.client else None,
+            )
+            try:
+                rate_result = await consume_distributed_limit(
+                    bucket, subject, limit, window_seconds
+                )
+                if rate_result is not None:
+                    rate_headers = {
+                        "RateLimit-Limit": str(rate_result["limit"]),
+                        "RateLimit-Remaining": str(rate_result["remaining"]),
+                        "RateLimit-Reset": str(rate_result["reset_at"]),
+                    }
+                    if not rate_result["allowed"]:
+                        retry_after = max(1, int(rate_result.get("retry_after", 1)))
+                        response = JSONResponse(
+                            {"detail": "Too many requests. Please wait before trying again."},
+                            status_code=429,
+                            headers={**rate_headers, "Retry-After": str(retry_after)},
+                        )
+                    else:
+                        response = await call_next(request)
+                else:
+                    rate_degraded = True
+                    response = await call_next(request)
+            except RateLimitUnavailable:
+                # Keep read-only travel discovery available during a Supabase
+                # outage, but make the degraded protection visible in logs.
+                rate_degraded = True
+                logger.exception(
+                    "distributed_rate_limit_unavailable request_id=%s cf_ray=%s bucket=%s",
+                    request_id,
+                    cf_ray,
+                    bucket,
+                )
+                response = await call_next(request)
+        else:
+            response = await call_next(request)
+    except Exception:
+        logger.exception(
+            "http_request_failed request_id=%s cf_ray=%s method=%s path=%s",
+            request_id,
+            cf_ray,
+            request.method,
+            request.url.path,
+        )
+        raise
+
     response.headers["X-Request-ID"] = request_id
+    if cf_ray:
+        response.headers["CF-Ray"] = cf_ray
+    response.headers.update(rate_headers)
+    if rate_degraded:
+        response.headers["X-RateLimit-Degraded"] = "true"
     logger.info(
-        "http_request method=%s path=%s status=%s duration_ms=%s request_id=%s",
+        "http_request method=%s path=%s status=%s duration_ms=%s request_id=%s cf_ray=%s",
         request.method,
         request.url.path,
         response.status_code,
         round((time.perf_counter() - started) * 1000),
         request_id,
+        cf_ray,
     )
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
@@ -58,7 +133,7 @@ async def add_security_headers(request, call_next):
     response.headers.setdefault("Cross-Origin-Resource-Policy", "same-site")
     if request.url.scheme == "https":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-    if request.url.path.startswith(("/api/auth/", "/api/journeys", "/api/travel-data", "/api/account-data", "/api/cloud/config", "/api/shared-trip")):
+    if request.url.path.startswith(("/api/auth/", "/api/journeys", "/api/travel-data", "/api/account-data", "/api/cloud/config", "/api/shared-trip", "/api/shared-trips")):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
     return response
@@ -311,6 +386,8 @@ async def readiness() -> dict[str, Any]:
             "geoapify": bool(os.getenv("GEOAPIFY_API_KEY", "").strip()),
             "groq": bool((os.getenv("GROQ_API_KEY") or os.getenv("GROQ_API_JEY") or "").strip()),
             "supabase": bool(os.getenv("SUPABASE_URL", "").strip() and (os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY") or "").strip()),
+            "distributed_rate_limiting": bool(os.getenv("ROAM_RATE_LIMIT_SECRET", "").strip() and os.getenv("SUPABASE_URL", "").strip()), 
+            "error_monitoring": bool(os.getenv("SENTRY_DSN", "").strip()),
         },
         "note": "Configured credentials do not prove that external providers are reachable or that credentials are valid.",
     }
