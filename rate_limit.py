@@ -37,7 +37,7 @@ def rate_limit_policy(path: str) -> tuple[str, int, int] | None:
     """Return (bucket, limit, window_seconds) for cost-sensitive routes."""
     if path in {"/itinerary", "/api/assistant"}:
         return ("ai", 10, 60)
-    if path.startswith(("/api/destinations", "/api/places", "/api/route", "/api/weather")):
+    if path.startswith(("/api/destinations", "/api/places", "/api/route", "/api/weather", "/api/travel")):
         return ("discovery", 90, 60)
     if path.startswith("/api/tiles/"):
         return ("tiles", 240, 60)
