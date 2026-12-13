@@ -23,7 +23,8 @@ Verification performed: the database RPC was called twice for a test bucket; the
 Implemented:
 - Request IDs and Cloudflare `CF-Ray` IDs are included in structured application logs.
 - Render provides service logs and service metrics for request volume, latency, CPU and memory.
-- Optional Sentry initialization is wired through `SENTRY_DSN`; PII collection is disabled and tracing defaults to off.
+- A GitHub Actions uptime workflow checks the public homepage, process health and required integration configuration on pushes to `main` and every 15 minutes. Failed checks appear in GitHub Actions; email/push delivery depends on the repository owner's GitHub notification settings.
+- Optional Sentry initialization is wired through `SENTRY_DSN`; user identity, request bodies, query parameters, headers, GenAI inputs/outputs and stack-frame variables are disabled by default. Tracing defaults to off.
 
 Still needed:
 1. Create/configure an error-monitoring project and set `SENTRY_DSN` in Render.
