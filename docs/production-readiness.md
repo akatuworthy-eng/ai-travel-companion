@@ -23,7 +23,8 @@ Verification performed: the database RPC was called twice for a test bucket; the
 Implemented:
 - Request IDs and Cloudflare `CF-Ray` IDs are included in structured application logs.
 - Render provides service logs and service metrics for request volume, latency, CPU and memory.
-- Optional Sentry initialization is wired through `SENTRY_DSN`; PII collection is disabled and tracing defaults to off.
+- A GitHub Actions uptime workflow checks the public homepage, process health and required integration configuration on pushes to `main` and every 15 minutes. Failed checks appear in GitHub Actions; email/push delivery depends on the repository owner's GitHub notification settings.
+- Optional Sentry initialization is wired through `SENTRY_DSN`; user identity, request bodies, query parameters, headers, GenAI inputs/outputs and stack-frame variables are disabled by default. Tracing defaults to off.
 
 Still needed:
 1. Create/configure an error-monitoring project and set `SENTRY_DSN` in Render.
@@ -37,19 +38,28 @@ No Sentry account or external alert destination has been configured by this repo
 
 The current Supabase project is on the Free plan. Supabase documents that Free projects do not include automatic database backups; daily backups are included on Pro and higher plans. No paid plan or PITR add-on has been enabled.
 
-For a manual logical backup, use the Supabase CLI's `supabase db dump` command from a trusted local machine. Store the resulting files encrypted and outside the Git repository. Keep database credentials in local environment variables or a password manager; never paste the database connection string into chat or commit it.
+For a manual application-data backup, use `scripts/backup_app_data.sh` from a trusted local machine. It exports the `public` schema's data with the Supabase CLI, encrypts the archive with GPG/AES-256, and verifies that it can be decrypted. The default destination is `$HOME/.roam-backups`, outside the Git repository.
+
+Set these variables locally (do not put their values in chat or GitHub):
+- `SUPABASE_DB_URL`: direct Postgres connection string from the Supabase dashboard.
+- `ROAM_BACKUP_PASSPHRASE`: a strong passphrase kept in a password manager.
+- Optional `ROAM_BACKUP_DIR`: alternate encrypted-backup folder.
+
+Run `bash scripts/backup_app_data.sh`. The script requires the Supabase CLI, Docker (used by the CLI dump process), GPG, and Git. Keep database credentials and the backup passphrase out of source control and chat.
 
 Important scope limitation: the CLI dump excludes Supabase-managed schemas such as Auth and Storage. A dump of application tables alone is therefore not a complete disaster-recovery backup for user accounts or uploaded Storage objects. A full recovery plan must also account for Auth identities, Storage objects, project configuration, and the encryption key used by Roam's rate limiter.
 
+For a guarded staging restore, set `ROAM_BACKUP_FILE`, `ROAM_RESTORE_DB_URL`, `ROAM_BACKUP_PASSPHRASE`, and the explicit `ROAM_RESTORE_CONFIRM="I CONFIRM THIS IS A DISPOSABLE STAGING DATABASE"` acknowledgement, then run `bash scripts/restore_app_data.sh`. The script rejects a target identical to `SUPABASE_DB_URL` and uses a single database transaction.
+
 Before any restoration:
 1. Create or identify a separate, disposable staging Supabase project.
-2. Confirm its migrations and required extensions are installed.
-3. Confirm the backup includes the app data needed for the test and that matching Auth identities exist in the target.
+2. Apply the Roam migrations and required extensions to the staging project.
+3. Confirm the target has matching Auth user IDs; the CLI dump excludes the managed Auth schema, so user identities are not restored by this script.
 4. Restore only into that staging project; never test restore against production.
 5. Verify row counts, RLS policies, permissions, shared-trip membership, and sign-in.
 6. Record the backup timestamp, restore duration, missing items and outcome.
 
-A real restore drill has not yet been run. The current project does not have automated backups on its Free plan. Do not upgrade or enable PITR without reviewing the cost first.
+The scripts are added and shell syntax is covered by CI, but no real backup or restore has been run because the direct database connection string and a separate staging target are not available in this environment. The current project does not have automated backups on its Free plan. Do not upgrade or enable PITR without reviewing the cost first.
 
 References:
 - [Supabase database backups](https://supabase.com/docs/guides/platform/backups)

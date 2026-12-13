@@ -30,3 +30,7 @@ Thumbs.db
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Encrypted local Roam backups
+.roam-backups/
+*.tar.gz.gpg
