@@ -11,7 +11,7 @@ Implemented in `rate_limit.py` and `migrations/004_distributed_rate_limits.sql`.
 - Map tiles: 240 requests per client IP per 60 seconds.
 - Authenticated account and shared-trip APIs: 120 requests per client IP per 60 seconds.
 - Counters live in Supabase Postgres, so they are shared across app instances.
-- The server signs RPC requests with `ROAM_RATE_LIMIT_SECRET`; only a hash of the client IP is stored.
+- The server signs RPC requests with `ROAM_RATE_LIMIT_SECRET`; only a hash of the client IP is stored. The public RPC is an invoker-only wrapper; its HMAC-checking privileged helper lives in the non-exposed `private` schema.
 - When the limiter's database call fails, the app currently fails open to preserve service availability and logs a warning. Responses carry `X-RateLimit-Degraded: true` in this condition.
 
 The secret is configured separately in the Supabase private schema and Render. Do not rotate or replace one side without updating the other in a coordinated change. Do not place the secret in browser code, GitHub, tickets or chat.
