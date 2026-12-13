@@ -7,6 +7,7 @@ create table if not exists private.roam_rate_limit_config (
     secret_hex text not null check (secret_hex ~ '^[a-f0-9]{64}$'),
     updated_at timestamptz not null default now()
 );
+alter table private.roam_rate_limit_config enable row level security;
 revoke all on private.roam_rate_limit_config from public, anon, authenticated;
 
 create table if not exists private.roam_rate_limit_counters (
@@ -16,6 +17,7 @@ create table if not exists private.roam_rate_limit_counters (
     hits integer not null check (hits > 0),
     primary key (bucket, subject_hash, window_start)
 );
+alter table private.roam_rate_limit_counters enable row level security;
 revoke all on private.roam_rate_limit_counters from public, anon, authenticated;
 
 create or replace function public.consume_roam_rate_limit(
