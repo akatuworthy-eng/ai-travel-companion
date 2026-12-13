@@ -35,7 +35,18 @@ if SENTRY_DSN:
         environment=os.getenv("SENTRY_ENVIRONMENT", "production"),
         release=os.getenv("RENDER_GIT_COMMIT") or APP_VERSION,
         traces_sample_rate=max(0.0, min(1.0, float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0")))),
-        send_default_pii=False,
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_headers": {"request": {"mode": "off"}},
+            "http_bodies": [],
+            "url_query_params": {"mode": "off"},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "stack_frame_variables": False,
+            "database_query_data": False,
+            "queues": False,
+        },
     )
 AI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 AI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
