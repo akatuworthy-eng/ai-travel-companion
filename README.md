@@ -34,6 +34,9 @@ Open http://127.0.0.1:8000.
 - `GROQ_MODEL` — optional; defaults to `openai/gpt-oss-20b`.
 - `GROQ_TIMEOUT_SECONDS` — optional; defaults to 25 seconds.
 - `ROAM_TILE_URL` — optional override for the Leaflet tile layer. When unset and Geoapify is configured, the app uses the backend tile proxy; without a Geoapify key, the existing CARTO fallback remains.
+- `ROAM_RATE_LIMIT_SECRET` — server-only 256-bit hex secret used to sign requests to the distributed Supabase rate-limit RPC. The same secret is provisioned in the private database config; never expose it to the browser or commit it.
+- `SENTRY_DSN` — optional Sentry project DSN for centralized exception monitoring. Without it, Sentry remains disabled and Render logs/metrics remain the available operational signals.
+- `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_RATE` — optional Sentry environment and trace-sampling settings (sampling defaults to 0).
 
 Groq credentials are never sent to the browser. Geoapify credentials are kept server-side by proxying raster map tiles. Never commit API keys or secrets.
 
@@ -76,13 +79,29 @@ Proxies Geoapify Dark Matter raster tiles through the backend so the Geoapify ke
 - If Geoapify or Groq is not configured, the original Nominatim/Overpass/OSRM or OpenAI/fallback paths remain registered. The readiness endpoint shows which providers are configured.
 - AI-generated suggestions are not live venue verification. Confirm opening hours, prices, availability, access and local conditions directly before travelling.
 
-## Shared-trip collaboration foundation
+## Shared trips and collaboration
 
-The `migrations/003_shared_trips.sql` migration adds a separate shared-trip data model with owner/editor/viewer permissions, email-bound expiring invitations, hashed invite tokens, atomic invite acceptance, and private Realtime channel authorization. Existing `saved_journeys` rows remain private and are not exposed to collaborators. Apply this migration only after reviewing it against the dedicated Supabase project. The current web app does not yet expose shared-trip creation, invitation management, collaborative editing, or presence UI; those are follow-on implementation and end-to-end test tasks. Before enabling Realtime subscriptions, disable public channel access in the Supabase Realtime settings.
+Shared trips are implemented separately from personal `saved_journeys`: users explicitly create a shared copy before inviting collaborators. The Trips workspace supports shared-trip creation, invitation links, member management, JSON itinerary editing, and private Realtime presence/broadcast subscriptions with manual refresh as a fallback.
 
+The API includes `GET/POST /api/shared-trips`, `GET/PATCH/DELETE /api/shared-trips/{id}`, member listing and role management, invitation creation/list/revocation, and `POST /api/shared-trip-invitations/accept`. All routes validate the signed-in user through Supabase Auth and rely on RLS for row authorization. Invite tokens are random, stored as SHA-256 digests, email-bound, single-use and time-limited. Invitations are copied as links; outbound email delivery is not configured.
+
+Before relying on live presence in production, confirm that Supabase Realtime enforces private channels and run the two-account verification in `docs/production-readiness.md`.
+
+
+## Production operations
+
+See [docs/production-readiness.md](docs/production-readiness.md) for rate-limit policies, monitoring setup, backup/restore constraints, travel-provider integration gates, and the physical-device QA checklist.
+
+### Distributed rate limiting
+
+The API uses a shared Postgres counter through a signed RPC, so limits are shared across Render instances rather than stored in process memory. The server signs each request with `ROAM_RATE_LIMIT_SECRET`; the database stores only a hash of the client IP and rate-limit counters. Current defaults are 10 AI requests/minute, 90 discovery requests/minute, 240 map-tile requests/minute, and 120 account requests/minute per client IP. If Supabase is temporarily unavailable, the API fails open and emits a warning plus `X-RateLimit-Degraded: true`; this preserves discovery availability but means the limit is temporarily unenforced.
+
+### Error monitoring
+
+Sentry is optional and initialized only when `SENTRY_DSN` is set. The SDK is configured with PII collection disabled and tracing off by default. Render's built-in logs and service metrics remain useful even without Sentry.
 ## Saved journey storage
 
-Saved journeys currently use browser local storage. They remain available in the same browser profile on the same device, but are not synced across devices or user accounts. Clearing browser storage removes them. Cloud-synced journeys require a persistent database, authentication, account controls and a privacy/data-retention design; these are not represented as implemented in this version.
+Personal journeys are saved locally and, when the user signs in and cloud configuration is available, synced to the dedicated Supabase project. The browser keeps a local copy for responsiveness/offline use; cloud persistence is account-scoped through authenticated API requests and RLS. Shared trips are a separate opt-in copy and do not expose private saved journeys.
 
 
 ## Cloud accounts and saved journeys
