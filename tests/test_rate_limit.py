@@ -63,7 +63,7 @@ def test_rate_limit_signature_is_hmac_signed(monkeypatch):
     result = asyncio.run(rate_limit.consume_distributed_limit("ai", "203.0.113.9", 10, 60))
     subject_hash = hashlib.sha256(b"203.0.113.9").hexdigest()
     message = f"ai:{subject_hash}:10:60"
-    expected = hmac.new(b"a" * 64, message.encode(), hashlib.sha256).hexdigest()
+    expected = hmac.new(bytes.fromhex("a" * 64), message.encode(), hashlib.sha256).hexdigest()
     assert captured["json"]["p_signature"] == expected
     assert captured["json"]["p_subject_hash"] == subject_hash
     assert captured["headers"]["Authorization"] == "Bearer publishable-test"
