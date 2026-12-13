@@ -287,14 +287,14 @@ def _fallback_itinerary(destination: str, days: int, interests: str) -> str:
 
 
 @geo_router.get("/api/tiles/{z}/{x}/{y}.png")
-async def map_tile(z: int, x: int, y: int, scale: int = Query(default=1, ge=1, le=2)) -> Response:
+async def map_tile(z: int, x: int, y: int, scale: int = Query(default=1, ge=1, le=2), style: Literal["positron", "osm-bright", "dark-matter"] = Query(default="positron")) -> Response:
     if z < 0 or z > 20 or x < 0 or y < 0 or x >= 2 ** z or y >= 2 ** z:
         raise HTTPException(status_code=404, detail="Map tile not found.")
     key = os.getenv("GEOAPIFY_API_KEY", "").strip()
     if not key:
         raise HTTPException(status_code=503, detail="Map tiles are not configured.")
     suffix = "@2x" if scale == 2 else ""
-    url = f"https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}{suffix}.png"
+    url = f"https://maps.geoapify.com/v1/tile/{style}/{z}/{x}/{y}{suffix}.png"
     try:
         async with httpx.AsyncClient(timeout=PROVIDER_TIMEOUT) as client:
             upstream = await client.get(url, params={"apiKey": key})
