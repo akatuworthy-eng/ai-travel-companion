@@ -151,7 +151,7 @@ MIT
 - `GET /api/weather?lat=<latitude>&lon=<longitude>` retrieves current conditions and a three-day forecast from Open-Meteo. Forecasts are estimates, not emergency alerts.
 - Budget totals, preferences and trip planning data remain in the current browser's local storage unless cloud journeys are configured. Shared links contain a read-only trip snapshot in the URL; anyone with the link can view its itinerary and selected places. Avoid putting sensitive information in shared trips.
 - Export uses the browser print dialog; choose “Save as PDF” where supported.
-- Flight and hotel buttons open external Google Travel searches. Roam does not book, reserve, process payments or guarantee live rates.
+- When Duffel is configured, Roam offers provider-backed flight and stay search. Google Travel links remain as an external fallback. Roam does not book, reserve, process payments or guarantee live rates.
 
 ## Flight and accommodation search\n\n- `GET /api/travel/providers` reports whether Duffel is configured.\n- `POST /api/travel/flights/search` searches flight offers using IATA airport codes and dates.\n- `POST /api/travel/stays/search` searches accommodation near the selected destination coordinates.\n- These endpoints are search-only: they do not create orders, reservations or payments. Prices and availability can change.\n- Duffel test mode is sandbox data, not realistic live schedules or prices. Request Duffel Stays access separately.\n- Configure `DUFFEL_ACCESS_TOKEN` as a private Render environment variable. Never paste provider credentials into chat or commit them.\n\nSee [docs/TRAVEL_PROVIDER_SETUP.md](docs/TRAVEL_PROVIDER_SETUP.md) for setup and limitations.\n\n## Remaining production integrations
 
