@@ -12,7 +12,7 @@ A FastAPI travel companion with Geoapify-powered destination search, nearby plac
 - AI itinerary generation through Groq when `GROQ_API_KEY` (or the legacy Render variable name `GROQ_API_JEY`) is configured.
 - Deterministic fallback itinerary when AI is unavailable.
 - Save, reopen and delete journeys in the current browser using local storage.
-- Roam AI destination assistant through Groq, with a clear fallback when the provider is unavailable.\n- Three-day destination weather forecast through Open-Meteo, with a 15-minute server cache and a clear forecast disclaimer.\n- Local trip budget tracker with editable expense categories and currency formatting.\n- Browser-local travel preferences for pace, interests, group type and currency.\n- Read-only shareable trip snapshots and print-to-PDF itinerary export.\n- External flight and hotel research links; these do not confirm prices, availability or bookings.\n- Health and readiness endpoints that report provider configuration without returning secret values, plus automated provider tests.
+- Roam AI destination assistant through Groq, with a clear fallback when the provider is unavailable.\n- Three-day destination weather forecast through Open-Meteo, with a 15-minute server cache and a clear forecast disclaimer.\n- Local trip budget tracker with editable expense categories and currency formatting.\n- Browser-local travel preferences for pace, interests, group type and currency.\n- Read-only shareable trip snapshots and print-to-PDF itinerary export.\n- Duffel-backed flight and accommodation search when `DUFFEL_ACCESS_TOKEN` is configured; search-only, with no booking or payment flow.\n- Health and readiness endpoints that report provider configuration without returning secret values, plus automated provider tests.
 
 ## Quick start
 
@@ -36,7 +36,7 @@ Open http://127.0.0.1:8000.
 - `ROAM_TILE_URL` — optional override for the Leaflet tile layer. When unset and Geoapify is configured, the app uses the backend tile proxy; without a Geoapify key, the existing CARTO fallback remains.
 - `ROAM_RATE_LIMIT_SECRET` — server-only 256-bit hex secret used to sign requests to the distributed Supabase rate-limit RPC. The same secret is provisioned in the private database config; never expose it to the browser or commit it.
 - `SENTRY_DSN` — optional Sentry project DSN for centralized exception monitoring. Without it, Sentry remains disabled and Render logs/metrics remain the available operational signals.
-- `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_RATE` — optional Sentry environment and trace-sampling settings (sampling defaults to 0).
+- `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_RATE` — optional Sentry environment and trace-sampling settings (sampling defaults to 0).\n- `DUFFEL_ACCESS_TOKEN` — optional server-only Duffel token for flight and stays search. Never expose it to the browser or commit it.
 
 Groq credentials are never sent to the browser. Geoapify credentials are kept server-side by proxying raster map tiles. Never commit API keys or secrets.
 
@@ -153,7 +153,7 @@ MIT
 - Export uses the browser print dialog; choose “Save as PDF” where supported.
 - Flight and hotel buttons open external Google Travel searches. Roam does not book, reserve, process payments or guarantee live rates.
 
-## Remaining production integrations
+## Flight and accommodation search\n\n- `GET /api/travel/providers` reports whether Duffel is configured.\n- `POST /api/travel/flights/search` searches flight offers using IATA airport codes and dates.\n- `POST /api/travel/stays/search` searches accommodation near the selected destination coordinates.\n- These endpoints are search-only: they do not create orders, reservations or payments. Prices and availability can change.\n- Duffel test mode is sandbox data, not realistic live schedules or prices. Request Duffel Stays access separately.\n- Configure `DUFFEL_ACCESS_TOKEN` as a private Render environment variable. Never paste provider credentials into chat or commit them.\n\nSee [docs/TRAVEL_PROVIDER_SETUP.md](docs/TRAVEL_PROVIDER_SETUP.md) for setup and limitations.\n\n## Remaining production integrations
 
 Cloud account sync requires a dedicated Supabase project, the existing saved-journeys migration, and `SUPABASE_URL` plus `SUPABASE_PUBLISHABLE_KEY` in Render. Do not reuse unrelated Supabase projects. Collaborative multi-user editing, live flight/hotel inventory, booking, payments, live traffic, and verified safety alerts require additional providers and product/security work; the current trip-share link is a static snapshot, not collaborative editing.
 
