@@ -101,7 +101,7 @@ The API uses a shared Postgres counter through a signed RPC, so limits are share
 Sentry is optional and initialized only when `SENTRY_DSN` is set. The SDK is configured with PII collection disabled and tracing off by default. Render's built-in logs and service metrics remain useful even without Sentry.
 ## Saved journey storage
 
-Saved journeys currently use browser local storage. They remain available in the same browser profile on the same device, but are not synced across devices or user accounts. Clearing browser storage removes them. Cloud-synced journeys require a persistent database, authentication, account controls and a privacy/data-retention design; these are not represented as implemented in this version.
+Personal journeys are saved locally and, when the user signs in and cloud configuration is available, synced to the dedicated Supabase project. The browser keeps a local copy for responsiveness/offline use; cloud persistence is account-scoped through authenticated API requests and RLS. Shared trips are a separate opt-in copy and do not expose private saved journeys.
 
 
 ## Cloud accounts and saved journeys
