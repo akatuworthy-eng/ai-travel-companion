@@ -1,0 +1,63 @@
+name: Production uptime
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roam-production-uptime
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public homepage
+        env:
+          ROAM_URL: https://ai-travel-companion-gvyr.onrender.com
+        run: |
+          curl --fail --silent --show-error --retry 8 --retry-delay 10 --retry-all-errors \
+            "$ROAM_URL/" --output /dev/null
+
+      - name: Check process health
+        env:
+          ROAM_URL: https://ai-travel-companion-gvyr.onrender.com
+        run: |
+          curl --fail --silent --show-error --retry 8 --retry-delay 10 --retry-all-errors \
+            "$ROAM_URL/health" --output /tmp/roam-health.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("/tmp/roam-health.json").read_text())
+          if payload.get("status") != "ok":
+              raise SystemExit(f"Unexpected health response: {payload}")
+          print(f"Roam process healthy; version={payload.get('version', 'unknown')}")
+          PY
+
+      - name: Check production integration configuration
+        env:
+          ROAM_URL: https://ai-travel-companion-gvyr.onrender.com
+        run: |
+          curl --fail --silent --show-error --retry 8 --retry-delay 10 --retry-all-errors \
+            "$ROAM_URL/health/ready" --output /tmp/roam-ready.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("/tmp/roam-ready.json").read_text())
+          integrations = payload.get("integrations", {})
+          required = ("supabase", "distributed_rate_limiting")
+          missing = [name for name in required if integrations.get(name) is not True]
+          if payload.get("status") != "ready" or missing:
+              raise SystemExit(
+                  f"Roam readiness check failed: status={payload.get('status')}, "
+                  f"missing integrations={missing}"
+              )
+          print("Roam required integrations are configured.")
+          PY
